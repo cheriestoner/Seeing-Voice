@@ -102,6 +102,10 @@ class LayoutMethods {
             this._activePresetName = null;
             this._renderCustomPresets();
         });
+        const simpleBtn = document.getElementById('simpleViewBtn');
+        if (simpleBtn) simpleBtn.addEventListener('click', () => {
+            location.href = settingsHandoffURL('simple.html', this.settings);
+        });
         const resetBtn = document.getElementById('resetBtn');
         if (resetBtn) resetBtn.addEventListener('click', () => this.resetSettings());
 

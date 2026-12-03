@@ -24,117 +24,138 @@ class PresetsMethods {
         this._renderCustomPresets();
     }
 
-    _applySettingsToUI(s) {
+    /**
+     * Load a settings object into the engine: fills in defaults for fields
+     * that older presets do not have and derives the renderer state
+     * (viewMode, 3D camera). No DOM — every page (workbench or simple) uses
+     * this, then refreshes its own controls.
+     */
+    applySettings(s) {
         Object.assign(this.settings, s);
+        const st = this.settings;
 
         // Defaults for presets saved before these fields existed
         // Presets from before 'mapping' existed stored only viewMode
         if (!s.mapping) {
             const vm = s.viewMode || '2d';
-            this.settings.mapping = vm === '2d' ? 'spec2d' : 'spec3d';
-            this.settings.spec3dStyle = vm === '2d' ? (this.settings.spec3dStyle || 'surface') : vm;
+            st.mapping = vm === '2d' ? 'spec2d' : 'spec3d';
+            st.spec3dStyle = vm === '2d' ? (st.spec3dStyle || 'surface') : vm;
         }
-        if (this.settings.heightScale3d == null) this.settings.heightScale3d = 0.6;
-        if (s.minDb == null) this.settings.minDb = -100;
-        if (s.smoothingMs == null) this.settings.smoothingMs = 10;
-        if (s.maxDb == null) this.settings.maxDb = -30;
+        if (st.heightScale3d == null) st.heightScale3d = 0.6;
+        if (s.minDb == null) st.minDb = -100;
+        if (s.smoothingMs == null) st.smoothingMs = 10;
+        if (s.maxDb == null) st.maxDb = -30;
         // Spectral pipeline stages A / C (presets from before they existed);
         // an analysis method that is not implemented falls back to STFT
-        if (!REPRESENTATIONS[s.analysis]?.implemented) this.settings.analysis = 'stft';
-        if (s.levelMode !== 'db') this.settings.levelMode = 'db';
-        if (!FREQ_SCALES[s.scale]) this.settings.scale = 'linear';
+        if (!REPRESENTATIONS[s.analysis]?.implemented) st.analysis = 'stft';
+        if (s.levelMode !== 'db') st.levelMode = 'db';
+        if (!FREQ_SCALES[s.scale]) st.scale = 'linear';
         // Presets from before the custom STFT stored an FFT size (= window length)
-        if (s.windowMs == null) this.settings.windowMs = s.fftSize
-            ? Math.round(s.fftSize / (this.settings.sampleRate || 44100) * 1000) : WINDOW_MS_DEFAULT;
-        if (!STFT_WINDOWS[s.windowType]) this.settings.windowType = 'blackman';
-        delete this.settings.fftSize;
-
-        const setRadio = (name, value) => {
-            const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
-            if (el) el.checked = true;
-        };
-
-        this._syncWindowUI();
-        setRadio('scale-radio', this.settings.scale);
-        setRadio('analysis-radio', this.settings.analysis);
-        setRadio('levelmode-radio', this.settings.levelMode);
-        setRadio('colormap-radio', s.colormap);
-        setRadio('speed-radio', s.scrollSpeed);
-        setRadio('direction-radio', s.scrollDirection);
+        if (s.windowMs == null) st.windowMs = s.fftSize
+            ? Math.round(s.fftSize / (st.sampleRate || 44100) * 1000) : WINDOW_MS_DEFAULT;
+        if (!STFT_WINDOWS[s.windowType]) st.windowType = 'blackman';
+        delete st.fftSize;
         // Presets saved before the time layout existed were all edge layout
         // Centre ('head') was folded into Edge, which now starts one third in
-        if (s.timeLayout === 'head') this.settings.timeLayout = 'edge';
-        if (!TIME_LAYOUTS[this.settings.timeLayout]) this.settings.timeLayout = 'edge';
-        setRadio('timelayout-radio', this.settings.timeLayout);
-        if (!RADIAL_SHAPES[this.settings.radialShape]) this.settings.radialShape = 'half';
-        setRadio('radialshape-radio', this.settings.radialShape);
-        setRadio('background-radio', s.backgroundStyle);
+        if (s.timeLayout === 'head') st.timeLayout = 'edge';
+        if (!TIME_LAYOUTS[st.timeLayout]) st.timeLayout = 'edge';
+        if (!RADIAL_SHAPES[st.radialShape]) st.radialShape = 'half';
         // pitch mapping (presets from before it existed keep the defaults)
         const P = { pitchStyle: 'ribbon', pitchTimeMode: 'scroll', pitchSweepS: 4, pitchK: 2.0, pitchRef: 'moving', pitchRefMs: 300, pitchScale: 'log', pitchMin: 70, pitchMax: 500,
                     pitchShowRaw: true, pitchUnderlay: true, pitchColor: '#FF6A3D',
                     pitchVoicingDb: -55, pitchThreshold: 0.15, pitchLoudRangeDb: 40 };
-        for (const key in P) if (s[key] == null) this.settings[key] = P[key];
+        for (const key in P) if (s[key] == null) st[key] = P[key];
+        if (!s.spec3dCamera) st.spec3dCamera = 'front';
+        if (!s.spec3dFade) st.spec3dFade = 'distance';
+        if (s.spec3dLighting == null) st.spec3dLighting = false;
+
+        // derived renderer state
+        st.viewMode = st.mapping === 'spec3d' ? st.spec3dStyle : '2d';
+        this.applyCameraPreset(st.spec3dCamera);
+        this.applyDbRange();
+        if (this._pitch) this._pitch.sparks.length = 0;
+    }
+
+    /** Workbench: load settings, then bring every panel control in line with them. */
+    _applySettingsToUI(s) {
+        this.applySettings(s);
+        this._syncResearcherUI();
+    }
+
+    /** Every workbench control from this.settings (index.html only). */
+    _syncResearcherUI() {
         const st = this.settings;
-        document.getElementById('pitchK').value = st.pitchK;
-        document.getElementById('pitchKValue').textContent = `×${(+st.pitchK).toFixed(2)}`;
-        document.getElementById('pitchRefMs').value = st.pitchRefMs;
-        document.getElementById('pitchRefMsValue').textContent = `${st.pitchRefMs} ms`;
-        document.getElementById('pitchLoudRangeDb').value = st.pitchLoudRangeDb;
-        document.getElementById('pitchMin').value = st.pitchMin;
-        document.getElementById('pitchMinValue').textContent = `${st.pitchMin} Hz`;
-        document.getElementById('pitchMax').value = st.pitchMax;
-        document.getElementById('pitchMaxValue').textContent = `${st.pitchMax} Hz`;
-        document.getElementById('pitchShowRaw').checked = st.pitchShowRaw;
-        document.getElementById('pitchColor').value = st.pitchColor;
-        document.getElementById('pitchVoicingDb').value = st.pitchVoicingDb;
-        document.getElementById('pitchVoicingDbValue').textContent = `−${Math.abs(st.pitchVoicingDb)} dBFS`;
-        document.getElementById('pitchThreshold').value = st.pitchThreshold;
-        document.getElementById('pitchThresholdValue').textContent = (+st.pitchThreshold).toFixed(2);
+        const setRadio = (name, value) => {
+            const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+            if (el) el.checked = true;
+        };
+        const byId = (id) => document.getElementById(id);
+
+        this._syncWindowUI();
+        setRadio('scale-radio', st.scale);
+        setRadio('analysis-radio', st.analysis);
+        setRadio('levelmode-radio', st.levelMode);
+        setRadio('colormap-radio', st.colormap);
+        setRadio('speed-radio', st.scrollSpeed);
+        setRadio('direction-radio', st.scrollDirection);
+        setRadio('timelayout-radio', st.timeLayout);
+        setRadio('radialshape-radio', st.radialShape);
+        setRadio('background-radio', st.backgroundStyle);
+
+        byId('pitchK').value = st.pitchK;
+        byId('pitchKValue').textContent = `×${(+st.pitchK).toFixed(2)}`;
+        byId('pitchRefMs').value = st.pitchRefMs;
+        byId('pitchRefMsValue').textContent = `${st.pitchRefMs} ms`;
+        byId('pitchLoudRangeDb').value = st.pitchLoudRangeDb;
+        byId('pitchMin').value = st.pitchMin;
+        byId('pitchMinValue').textContent = `${st.pitchMin} Hz`;
+        byId('pitchMax').value = st.pitchMax;
+        byId('pitchMaxValue').textContent = `${st.pitchMax} Hz`;
+        byId('pitchShowRaw').checked = st.pitchShowRaw;
+        byId('pitchColor').value = st.pitchColor;
+        byId('pitchVoicingDb').value = st.pitchVoicingDb;
+        byId('pitchVoicingDbValue').textContent = `−${Math.abs(st.pitchVoicingDb)} dBFS`;
+        byId('pitchThreshold').value = st.pitchThreshold;
+        byId('pitchThresholdValue').textContent = (+st.pitchThreshold).toFixed(2);
         setRadio('pitchref-radio', st.pitchRef);
         setRadio('pitchscale-radio', st.pitchScale);
         setRadio('pitchstyle-radio', st.pitchStyle);
         setRadio('timemode-radio', st.pitchTimeMode);
-        document.getElementById('pitchSweepS').value = st.pitchSweepS;
-        document.getElementById('pitchSweepSValue').textContent = `${(+st.pitchSweepS).toFixed(1)} s`;
+        byId('pitchSweepS').value = st.pitchSweepS;
+        byId('pitchSweepSValue').textContent = `${(+st.pitchSweepS).toFixed(1)} s`;
         this.syncPitchStyleUI();
 
-        if (!s.spec3dCamera) this.settings.spec3dCamera = 'front';
-        if (!s.spec3dFade) this.settings.spec3dFade = 'distance';
-        if (s.spec3dLighting == null) this.settings.spec3dLighting = false;
-        setRadio('style3d-radio', this.settings.spec3dStyle);
-        setRadio('camera3d-radio', this.settings.spec3dCamera);
-        setRadio('fade3d-radio', this.settings.spec3dFade);
-        document.getElementById('lighting3dCheck').checked = this.settings.spec3dLighting;
-        this.applyCameraPreset(this.settings.spec3dCamera);
-        this.setMapping(this.settings.mapping, { silent: true });
-        document.getElementById('heightScale3d').value = this.settings.heightScale3d;
-        document.getElementById('heightScale3dValue').textContent = this.settings.heightScale3d.toFixed(2);
+        setRadio('style3d-radio', st.spec3dStyle);
+        setRadio('camera3d-radio', st.spec3dCamera);
+        setRadio('fade3d-radio', st.spec3dFade);
+        byId('lighting3dCheck').checked = st.spec3dLighting;
+        this.setMapping(st.mapping, { silent: true });
+        byId('heightScale3d').value = st.heightScale3d;
+        byId('heightScale3dValue').textContent = st.heightScale3d.toFixed(2);
 
-        const softEdgeCheck = document.getElementById('softEdgeCheck');
-        softEdgeCheck.checked = this.settings.softEdge;
+        byId('softEdgeCheck').checked = st.softEdge;
 
         // the shared vertical axis (presets from before it was shared keep their spectrogram range)
-        const st2 = this.settings;
-        const ceiling = Math.max(st2.maxFreq, getCeiling() >= st2.maxFreq ? getCeiling() : st2.maxFreq);
-        document.getElementById('maxFreqInput').value = ceiling;
-        document.getElementById('minFreq').value = freqToSlider(st2.minFreq, ceiling, st2.scale);
-        document.getElementById('maxFreq').value = freqToSlider(st2.maxFreq, ceiling, st2.scale);
-        document.getElementById('minFreqLabel').textContent = `${st2.minFreq} Hz`;
-        document.getElementById('maxFreqLabel').textContent = `${st2.maxFreq} Hz`;
+        const ceiling = Math.max(st.maxFreq, getCeiling() >= st.maxFreq ? getCeiling() : st.maxFreq);
+        byId('maxFreqInput').value = ceiling;
+        byId('minFreq').value = freqToSlider(st.minFreq, ceiling, st.scale);
+        byId('maxFreq').value = freqToSlider(st.maxFreq, ceiling, st.scale);
+        byId('minFreqLabel').textContent = `${st.minFreq} Hz`;
+        byId('maxFreqLabel').textContent = `${st.maxFreq} Hz`;
 
-        document.getElementById('noiseThreshold').value = this.settings.noiseThreshold;
-        document.getElementById('noiseThresholdValue').textContent = `${this.settings.noiseThreshold}%`;
+        byId('noiseThreshold').value = st.noiseThreshold;
+        byId('noiseThresholdValue').textContent = `${st.noiseThreshold}%`;
         this.updateNoiseVisualization();
 
-        document.getElementById('trailLength').value = this.settings.trailLength;
-        document.getElementById('trailLengthValue').textContent = persistenceSeconds(this.settings.trailLength).toFixed(1) + ' s';
-        document.getElementById('smoothingMs').value = this.settings.smoothingMs;
-        document.getElementById('smoothingMsValue').textContent = `${this.settings.smoothingMs} ms`;
+        byId('trailLength').value = st.trailLength;
+        byId('trailLengthValue').textContent = persistenceSeconds(st.trailLength).toFixed(1) + ' s';
+        byId('smoothingMs').value = st.smoothingMs;
+        byId('smoothingMsValue').textContent = `${st.smoothingMs} ms`;
 
         if (this.syncDbUI) this.syncDbUI();
 
-        document.getElementById('boostIntensity').value = this.settings.boostIntensity;
-        document.getElementById('boostIntensityValue').textContent = parseFloat(this.settings.boostIntensity).toFixed(1);
+        byId('boostIntensity').value = st.boostIntensity;
+        byId('boostIntensityValue').textContent = parseFloat(st.boostIntensity).toFixed(1);
 
         this.updateSegmentedControlIndicators();
         this.updateRangeSliderTrack();
@@ -186,3 +207,25 @@ class PresetsMethods {
 }
 
 mixin(SeeingSound, PresetsMethods);
+
+// ── Hand-over between the two pages ──────────────────────────────────────
+// The simple page and the workbench pass the current settings in the URL
+// hash (#settings=…), so "open in the other view" keeps exactly what is on
+// screen, also across devices (the link can be copied). sampleRate is the
+// device's own and is never passed.
+function settingsHandoffURL(page, settings) {
+    const { sampleRate, ...rest } = settings;
+    return `${page}#settings=${encodeURIComponent(JSON.stringify(rest))}`;
+}
+function readSettingsHandoff() {
+    const m = (location.hash || '').match(/^#settings=(.+)$/);
+    if (!m) return null;
+    try {
+        const s = JSON.parse(decodeURIComponent(m[1]));
+        // drop the hash so a reload starts from the page's own defaults
+        history.replaceState(null, '', location.pathname + location.search);
+        return s && typeof s === 'object' ? s : null;
+    } catch (e) {
+        return null;
+    }
+}

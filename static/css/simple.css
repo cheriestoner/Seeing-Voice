@@ -1,0 +1,36 @@
+/* Simple demo page (simple.html): the stage plus a dock of a few controls.
+   Builds on styles.css (tokens, top bar, segmented controls, sliders, stage). */
+
+.app.simple .stage { padding: 16px 16px 8px; }
+.app.simple .spectrogram-container { inset: 16px 16px 8px; }
+.app.simple .frequency-scale { bottom: 0; }
+
+.dock {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 12px 20px 18px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+}
+.dock-row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+.ctl { display: flex; flex-direction: column; gap: 6px; flex: 1 1 150px; min-width: 130px; }
+.ctl-wide { flex: 1.6 1 240px; }
+.ctl-narrow { flex: 0 0 auto; min-width: 0; }
+.ctl-narrow .segmented-control { width: 150px; }
+.ctl-name { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.ctl .slider { width: 100%; }
+.ctl .tb { height: 32px; }
+
+/* does nothing with the current layers: dimmed, reason on hover */
+.ctl.is-off > :not(.ctl-name) { opacity: .35; pointer-events: none; }
+.ctl.is-off .ctl-name { color: var(--ink-4); }
+
+#s-calibrate.is-busy { border-color: var(--accent); color: var(--accent-ink); }
+
+@media (max-width: 700px) {
+    .dock { padding: 10px 12px 14px; gap: 10px; }
+    .dock-row { gap: 10px 14px; }
+    .ctl, .ctl-wide { flex-basis: 45%; }
+}

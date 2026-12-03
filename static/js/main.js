@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // Create and initialize the application
-    const app = new SeeingSound();
+    // <body data-ui="simple"> on simple.html; the workbench (index.html) has none
+    const app = new SeeingSound({ ui: document.body.dataset.ui });
     window.__seeingSound = app; // handy for debugging in the console
 });

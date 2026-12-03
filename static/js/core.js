@@ -19,7 +19,15 @@ function mixin(target, source) {
 
 // Main application class
 class SeeingSound {
-    constructor() {
+    /**
+     * @param {object} [opts]
+     * @param {'researcher'|'simple'} [opts.ui] which control shell drives the
+     *   engine: the full workbench (index.html) or the simple demo page
+     *   (simple.html). The engine itself (audio, analysis, renderers) is the
+     *   same; only the controls and how they show the settings differ.
+     */
+    constructor(opts = {}) {
+        this.ui = opts.ui === 'simple' ? 'simple' : 'researcher';
         this.isRunning = false;
         this.audioContext = null;
         this.analyser = null;
@@ -105,15 +113,26 @@ class SeeingSound {
         this.canvasWidth = 0;
         this.canvasHeight = 0;
         
-        // Initialize event listeners
-        this.initEventListeners();
+        const researcher = this.ui === 'researcher';
+
+        // Initialize event listeners (researcher panel)
+        if (researcher) this.initEventListeners();
 
         // Initialize WebGL
         this.initWebGL();
         
         // Set up the canvas for high DPI displays
         this.setupHighDpiCanvas();
-        
+
+        if (researcher) this.initResearcherUI();
+        else this.initSimpleUI();   // ui/simple.js
+
+        // Start ambient animations
+        this.startAmbientAnimations();
+    }
+
+    /** The full workbench panel (index.html). */
+    initResearcherUI() {
         // Set up segmented controls
         this.setupSegmentedControls();
         
@@ -129,8 +148,24 @@ class SeeingSound {
         // Rail + panel layout, stage resizing, status strip
         this.initLayout();
 
-        // Start ambient animations
-        this.startAmbientAnimations();
+        // Settings handed over from the simple page (#settings=…)
+        const handed = readSettingsHandoff();
+        if (handed) this._applySettingsToUI(handed);
+    }
+
+    /**
+     * Start / stop state on whatever controls the page has. Each shell
+     * listens for the 'seeingsound:running' event; the researcher top-bar
+     * button is updated here directly (the stage copy follows it).
+     */
+    _setRunningUI(on) {
+        const btn = document.getElementById('startButton');
+        if (btn) btn.classList.toggle('active', on);
+        const txt = document.querySelector('#startButton .btn-text');
+        if (txt) txt.textContent = on ? 'Stop Listening' : 'Start Listening';
+        const container = document.querySelector('.spectrogram-container');
+        if (container) container.classList.toggle('listening', on);
+        document.dispatchEvent(new CustomEvent('seeingsound:running', { detail: { running: on } }));
     }
 
     /**
@@ -178,11 +213,7 @@ class SeeingSound {
             this.isRunning = true;
             
             // Update UI
-            document.getElementById('startButton').classList.add('active');
-            document.querySelector('.btn-text').textContent = 'Stop Listening';
-            
-            // Add "listening" class to spectrogram container
-            document.querySelector('.spectrogram-container').classList.add('listening');
+            this._setRunningUI(true);
             
             // Start the render loop
             this.render();
@@ -247,11 +278,7 @@ class SeeingSound {
             this.isRunning = false;
             
             // Update UI
-            document.getElementById('startButton').classList.remove('active');
-            document.querySelector('.btn-text').textContent = 'Start Listening';
-            
-            // Remove "listening" class from spectrogram container
-            document.querySelector('.spectrogram-container').classList.remove('listening');
+            this._setRunningUI(false);
             
             // Restart ambient animations
             this.startAmbientAnimations();
