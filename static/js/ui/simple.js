@@ -10,7 +10,7 @@
 //   Voice        Male / Female / Child / All → f₀ search range + shown range
 //   Detail level → STFT window length (short = pulses, long = harmonics)
 //   Contrast     → dB range width above the floor (narrower = more contrast)
-//   (Feature Marks gain k is fixed at 1 here)
+//   Exaggeration → Feature Marks gain k
 //   Trail        → persistence
 //   Background   Night / Paper
 //   Calibrate    → 3 s of quiet sets the dB floor and the voicing level
@@ -30,20 +30,20 @@ const SIMPLE_DEFAULTS = {
     // Edge + Features would sweep by default; scroll keeps time moving the
     // same way whether Features are on or off
     pitchTimeMode: 'scroll',
+    pitchK: 1,   // Exaggeration starts with no exaggeration
     backgroundStyle: 'dark',
 };
 // Always true on this page, also for settings handed over from the
 // workbench: Edge scrolls (never sweeps, so "now" stays one third in from
-// the right edge), history moves from right to left, and the pitch
-// contour is drawn at k = 1 (no exaggeration).
-const SIMPLE_FIXED = { pitchTimeMode: 'scroll', scrollDirection: 'left', pitchK: 1 };
+// the right edge) and history moves from right to left.
+const SIMPLE_FIXED = { pitchTimeMode: 'scroll', scrollDirection: 'left' };
 const SIMPLE_CALIBRATE_S = 3;
 
 class SimpleMethods {
     initSimpleUI() {
         const $ = (id) => document.getElementById(id);
         this._s = {
-            detail: $('s-detail'), contrast: $('s-contrast'), trail: $('s-trail'),
+            detail: $('s-detail'), contrast: $('s-contrast'), exag: $('s-exag'), trail: $('s-trail'),
             calibrate: $('s-calibrate'),
         };
 
@@ -93,6 +93,7 @@ class SimpleMethods {
             this.settings.maxDb = Math.min(0, this.settings.minDb + gap);
             this.applyDbRange();
         });
+        s.exag.addEventListener('input', () => { this.settings.pitchK = +s.exag.value; });
         s.trail.addEventListener('input', () => { this.settings.trailLength = +s.trail.value; });
 
         this._onRadio('s-bg', (v) => { this.settings.backgroundStyle = v; });
@@ -161,6 +162,7 @@ class SimpleMethods {
         s.detail.value = sliderFromWindowMs(st.windowMs);
         const gap = Math.max(+s.contrast.min, Math.min(+s.contrast.max, st.maxDb - st.minDb));
         s.contrast.value = +s.contrast.max - gap + +s.contrast.min;
+        s.exag.value = st.pitchK;
         s.trail.value = st.trailLength;
 
         // controls that do nothing with the current layers: dimmed, reason on hover
@@ -171,6 +173,7 @@ class SimpleMethods {
         };
         off('s-detail-ctl', specOn ? null : 'Only for the spectrogram');
         off('s-contrast-ctl', specOn ? null : 'Only for the spectrogram');
+        off('s-exag-ctl', marks === 'off' ? 'Only for Features' : null);
 
         this.updateStatusSummary();   // ground colour of the stage; the rest is workbench-only
         this._simpleIndicators();
