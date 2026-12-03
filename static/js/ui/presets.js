@@ -61,7 +61,7 @@ class PresetsMethods {
         if (!TIME_LAYOUTS[st.timeLayout]) st.timeLayout = 'edge';
         if (!RADIAL_SHAPES[st.radialShape]) st.radialShape = 'half';
         // pitch mapping (presets from before it existed keep the defaults)
-        const P = { pitchStyle: 'ribbon', pitchTimeMode: 'scroll', pitchSweepS: 4, pitchK: 2.0, pitchRef: 'moving', pitchRefMs: 300, pitchScale: 'log', pitchMin: 70, pitchMax: 500,
+        const P = { pitchStyle: 'ribbon', pitchTimeMode: 'scroll', pitchSweepS: 4, pitchK: 1.0, pitchRef: 'moving', pitchRefMs: 300, pitchScale: 'log', pitchMin: 70, pitchMax: 500,
                     pitchShowRaw: true, pitchUnderlay: true, pitchColor: '#FF6A3D',
                     pitchVoicingDb: -55, pitchThreshold: 0.15, pitchLoudRangeDb: 40 };
         for (const key in P) if (s[key] == null) st[key] = P[key];
