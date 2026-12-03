@@ -26,7 +26,7 @@
 
 const PITCH_GAP_RESET_S = 0.25;   // an unvoiced gap longer than this starts a new utterance
 const PITCH_HEAD_HOLD_S = 0.15;   // the comet head fades out over this after voicing stops
-const PITCH_LOUD_RANGE_DB = 40;   // loudness 0…1 spans voicing level … +40 dB
+const PITCH_LOUD_RANGE_DB = 40;   // default loudness span (settings.pitchLoudRangeDb): voicing level … +40 dB
 const PITCH_MAX_SPARKS = 6000;
 const PITCH_SWEEP_DRIFT_PX = 24;  // plume on a sweep: sparks drift back this many px/s
 const PITCH_JUMP_OCT = 0.4;       // a voiced-to-voiced jump larger than this (≈ 5 semitones) is suspect…
@@ -78,8 +78,14 @@ class PitchMethods {
         const P = this._pitch;
         // loudness 0…1 from the frame's RMS, lightly smoothed
         const rmsDb = 20 * Math.log10((r.rms || 0) + 1e-12);
-        const amp = Math.max(0, Math.min(1, (rmsDb - s.pitchVoicingDb) / PITCH_LOUD_RANGE_DB));
+        const amp = Math.max(0, Math.min(1, (rmsDb - s.pitchVoicingDb) / (s.pitchLoudRangeDb || PITCH_LOUD_RANGE_DB)));
         P.frameAmp += 0.5 * (amp - P.frameAmp);
+        // live readouts in Analyse › Features (a few times a second)
+        if ((this._liveTick = (this._liveTick || 0) + 1) % 8 === 0) {
+            const f0El = document.getElementById('f0Live'), lvEl = document.getElementById('levelLive');
+            if (f0El) f0El.textContent = r.f0 ? `${Math.round(r.f0)} Hz` : '—';
+            if (lvEl) lvEl.textContent = `${Math.round(Math.max(rmsDb, -120))} dBFS`;
+        }
         if (r.f0 == null) {
             P.frameLf = NaN;
             P.recent.length = 0;
@@ -165,19 +171,16 @@ class PitchMethods {
         const st = this.settings.pitchStyle || 'line';
         const hint = document.getElementById('pitchStyleHint');
         if (hint) hint.textContent = PITCH_STYLE_HINTS[st] || '';
-        const flight = st === 'flight';
-        const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
-        show('pitchShowRawRow', !flight);
-        show('pitchUnderlayRow', !flight);
-        show('pitchColorRow', st === 'line');
-        show('pitchLayersHint', flight);
+        // which rows apply to this style is decided in one place (layout.js syncRelevance)
         if (st !== 'plume' && this._pitch) this._pitch.sparks.length = 0;
-        if (this.syncTimeModeUI) this.syncTimeModeUI();
+        if (this.syncRelevance) this.syncRelevance();
     }
 
     /** Pitch axis (Hz) used by the overlay, the dimmed spectrogram and the labels. */
     pitchAxis() {
-        return { min: this.settings.pitchMin, max: this.settings.pitchMax, scale: this.settings.pitchScale === 'linear' ? 'linear' : 'log' };
+        // f₀ is a frequency, so it is drawn on the shared vertical axis (Layers › Vertical)
+        const a = this.spectralAxis();
+        return { min: a.lo, max: a.hi, scale: a.scale };
     }
 
     drawPitchOverlay(sh) {
@@ -202,16 +205,15 @@ class PitchMethods {
         const axLo = (fl ? 1 - sh.dataHi : sh.dataLo) * W;
         const axHi = (fl ? 1 - sh.dataLo : sh.dataHi) * W;
         const ground = s.backgroundStyle === 'white' ? [255, 255, 255] : [7, 7, 15];
-        const lmin = Math.log2(s.pitchMin), lmax = Math.log2(s.pitchMax);
+        const ax = this.pitchAxis(), S = freqScale(ax.scale);
+        const ua = S.warp(ax.min), ub = S.warp(ax.max);
         const g = {
             ctx, W, H, loPx, hiPx, flip,
             x0: flip ? axLo : axHi,
             dir: flip ? 1 : -1,
             pxPerCol: SCROLL_SPEEDS[s.scrollSpeed],
             // values are log2 f0 throughout (k scales cents); only the axis mapping differs
-            yOf: s.pitchScale === 'linear'
-                ? (l) => H * (1 - (Math.pow(2, l) - s.pitchMin) / (s.pitchMax - s.pitchMin))
-                : (l) => H * (1 - (l - lmin) / (lmax - lmin)),
+            yOf: (l) => H * (1 - (S.warp(Math.pow(2, l)) - ua) / (ub - ua)),
             persist: sh.persistence,
             newest: this._writeCount - 1,
             pos: sh.pos,
@@ -219,9 +221,11 @@ class PitchMethods {
             sweep: !!sh.sweep,
             sweepCols: sh.sweepCols,
             layout,
-            cx: W / 2, cy: H / 2,
-            rOuter: RADIAL_OUTER * H,
-            rInner: RADIAL_OUTER * RADIAL_INNER * H,
+            cx: W / 2,
+            cy: layout === 3 ? H * (1 - radialGeom(W / H, s.radialShape).cy) : H / 2,
+            rOuter: radialOuter(W / H, s.radialShape) * H,
+            rInner: radialOuter(W / H, s.radialShape) * RADIAL_INNER * H,
+            radialFull: s.radialShape === 'full',
         };
         // halves of the history drawn: both for mirror / radial, one otherwise
         g.sides = layout === 1 || layout === 3 ? [1, -1] : [1];
@@ -294,9 +298,15 @@ class PitchMethods {
             case 1: return { x: g.cx + side * ageCols * g.pxPerCol, y };
             case 2: return { x: g.cx + g.dir * ageCols * g.pxPerCol, y };
             case 3: {
-                // sunrise: radius = age, elevation = pitch (0 on the horizon … π/2 at the zenith)
                 const r = g.rInner + ageCols * g.pxPerCol;
-                const el = 0.5 * Math.PI * Math.max(0, Math.min(1, 1 - y / g.H));
+                const f = Math.max(0, Math.min(1, 1 - y / g.H));   // 0 low … 1 high
+                if (g.radialFull) {
+                    // full: angle from the bottom (0) to the top (π), mirrored
+                    const th = Math.PI * f;
+                    return { x: g.cx + side * r * Math.sin(th), y: g.cy + r * Math.cos(th) };
+                }
+                // half (sunrise): elevation 0 on the horizon … π/2 at the zenith
+                const el = 0.5 * Math.PI * f;
                 return { x: g.cx + side * r * Math.cos(el), y: g.cy - r * Math.sin(el) };
             }
             default: return { x: g.x0 + g.dir * ageCols * g.pxPerCol, y };

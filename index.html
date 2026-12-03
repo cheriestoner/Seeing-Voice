@@ -6,7 +6,7 @@
     <title>Seeing Sound</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-    <link rel="stylesheet" href="static/css/styles.css?v=20261110b">
+    <link rel="stylesheet" href="static/css/styles.css?v=20261125b">
     <script>
         // Phones: size the app to the area actually visible between the browser's
         // bars (100vh / 100dvh are not reliable there, e.g. Chrome on iOS).
@@ -22,520 +22,387 @@
 <body>
 <div class="app">
 
-    <!-- ── Icon rail: what to show (Spectral / Features), then shared panels ── -->
-    <nav class="rail" aria-label="Settings">
-        <div class="rail-mark" aria-hidden="true">S</div>
-
-        <span class="rail-group" aria-hidden="true">Show</span>
-        <button class="rail-btn rail-mapping" data-panel="spectral" aria-label="Spectral" title="Spectral: the time–frequency image">
-            <svg viewBox="0 0 24 24"><path d="M4 6h6M13 6h7M4 10h11M4 14h4M11 14h9M4 18h16"/></svg>
-            <span>Spectral</span>
+    <!-- ── Top bar: start, presets, full screen ─────────────────────────── -->
+    <header class="topbar">
+        <button id="panelToggleBtn" class="tb tb-icon" type="button" title="Show / hide settings (⌘B / Ctrl+B)" aria-label="Show or hide settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg>
         </button>
-        <button class="rail-btn rail-mapping" data-panel="features" aria-label="Features" title="Features: measured properties drawn as marks">
-            <svg viewBox="0 0 24 24"><path d="M3 16c3 0 4-8 7-8s4 6 7 6 2-2 4-2"/><circle cx="10" cy="8" r="1.6"/><circle cx="17" cy="14" r="1.6"/></svg>
-            <span>Features</span>
+        <div class="brand">Seeing Sound</div>
+        <button id="startButton" class="start-btn" type="button">
+            <span class="btn-icon" aria-hidden="true">
+                <svg class="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>
+                <svg class="icon-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+            </span>
+            <span class="btn-text">Start Listening</span>
         </button>
-        <div class="rail-divider" aria-hidden="true"></div>
-        <span class="rail-group" aria-hidden="true">Shared</span>
-        <button class="rail-btn" data-panel="colour" aria-label="Colour" title="Colour">
-            <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1-.9-1.6-.2-2.6.8-1 2.6-.4 4-1.1 1.6-.8 2.2-2.4 2.2-3.9A8.4 8.4 0 0 0 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>
-            <span>Colour</span>
+        <div class="topbar-spacer"></div>
+        <label class="tb-label" for="presetSelect">Preset</label>
+        <div class="tb-select-wrap">
+            <select id="presetSelect" class="tb tb-select" aria-label="Preset"></select>
+        </div>
+        <button id="deletePresetBtn" class="tb tb-icon" type="button" title="Delete this preset" aria-label="Delete this preset" hidden>✕</button>
+        <button id="savePresetBtn" class="tb" type="button">Save as…</button>
+        <button id="resetBtn" class="tb" type="button" title="Back to the default settings">Reset</button>
+        <button id="export-presets-btn" class="tb" type="button" title="Download all saved presets as JSON">Export JSON</button>
+        <button id="fullscreenBtn" class="tb" type="button" title="Participant view: the canvas fills the window (Esc to leave)">
+            <svg class="icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+            <span class="fullscreen-label">Full screen</span>
         </button>
-        <button class="rail-btn" data-panel="time" aria-label="Time" title="Time">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-            <span>Time</span>
-        </button>
+    </header>
 
-        <button class="rail-btn rail-bottom" data-panel="presets" aria-label="Presets" title="Presets">
-            <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-            <span>Presets</span>
-        </button>
-        <button class="rail-btn rail-hide" id="sidebarHideBtn" aria-label="Hide sidebar" title="Hide sidebar (⌘B / Ctrl+B)">
-            <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15M15.5 10l-2 2 2 2"/></svg>
-            <span>Hide</span>
-        </button>
-    </nav>
+    <div class="workspace">
 
-    <!-- ── Settings panel: exactly one section visible at a time ────────── -->
-    <aside class="panel is-essentials" id="settingsPanel">
-        <button class="panel-collapse" id="panelCollapseBtn" aria-label="Close panel" title="Close panel">
-            <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
-        </button>
+    <!-- ── Settings panel: Analyse → Layers → Layout (the signal chain) ────
+         Rule: a setting holding a value of the sound (Hz, dB, a feature)
+         belongs to a layer; one about time or screen geometry belongs to
+         Layout. The vertical frequency axis is shared by every layer that
+         puts frequency on it. Settings that do nothing in the current
+         combination stay visible, dimmed, with the reason (layout.js). -->
+    <aside class="panel" id="settingsPanel">
+        <nav class="tabs" aria-label="Parameter groups">
+            <button type="button" class="tab" data-panel="analyse"><b>1</b>Analyse</button>
+            <button type="button" class="tab" data-panel="layers"><b>2</b>Layers</button>
+            <button type="button" class="tab" data-panel="layout"><b>3</b>Layout</button>
+        </nav>
 
-        <!-- ═════ Spectral: 1 detail → 2 range → 3 visibility ═════ -->
-        <section class="panel-section" data-section="spectral">
-            <h2>Spectral</h2>
-            <p class="panel-hint">The whole time–frequency image, set by three questions: what detail it can show, which part of the sound it covers, and how much of it shows up.</p>
-            <div class="field">
-                <span class="field-label">View</span>
-                <div class="segmented-control" style="--sc-count: 2">
-                    <input type="radio" name="dim-radio" id="dim-2d" value="spec2d" checked>
-                    <label for="dim-2d">2D</label>
-                    <input type="radio" name="dim-radio" id="dim-3d" value="spec3d">
-                    <label for="dim-3d">3D</label>
-                    <span class="selection-indicator"></span>
-                </div>
-            </div>
+        <div class="panel-scroll">
 
-            <nav class="jump-bar" aria-label="Jump to">
-                <button type="button" data-jump="sec3d" data-applies="spec3d"><b>3D</b> View</button>
-                <button type="button" data-jump="secDetail"><b>1</b> Detail</button>
-                <button type="button" data-jump="secRange"><b>2</b> Range</button>
-                <button type="button" data-jump="secVis"><b>3</b> Visibility</button>
-            </nav>
-
-            <section class="sec" id="sec3d" data-applies="spec3d">
-                <div class="sec-head"><span class="sec-badge sec-badge-ink" aria-hidden="true">3D</span><span class="sec-title">View</span><span class="sec-summary mono" data-summary="view"></span></div>
-                <div class="field">
-                    <span class="field-label">Style</span>
-                    <div class="segmented-control" style="--sc-count: 2">
-                        <input type="radio" name="style3d-radio" id="style3d-surface" value="surface" checked>
-                        <label for="style3d-surface">Surface</label>
-                        <input type="radio" name="style3d-radio" id="style3d-wireframe" value="wireframe">
-                        <label for="style3d-wireframe">Wireframe</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="field-label">Camera</span>
-                    <div class="segmented-control" style="--sc-count: 4">
-                        <input type="radio" name="camera3d-radio" id="cam3d-front" value="front" checked>
-                        <label for="cam3d-front">Front</label>
-                        <input type="radio" name="camera3d-radio" id="cam3d-side" value="side">
-                        <label for="cam3d-side">Side</label>
-                        <input type="radio" name="camera3d-radio" id="cam3d-oblique" value="oblique">
-                        <label for="cam3d-oblique">Oblique</label>
-                        <input type="radio" name="camera3d-radio" id="cam3d-top" value="top">
-                        <label for="cam3d-top">Top</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                    <p class="panel-hint">Front: looking down over the newest sound, history recedes (as in Chrome Music Lab). Drag on the canvas to orbit, scroll to zoom; pick a preset again to reset.</p>
-                </div>
-                <div class="field" id="heightScale3dRow">
-                    <div class="field-row"><label for="heightScale3d" class="field-label">Height</label><span class="mono" id="heightScale3dValue">0.60</span></div>
-                    <input type="range" id="heightScale3d" min="0.1" max="1.5" step="0.05" value="0.6" class="slider">
-                </div>
-                <label class="toggle" id="lighting3dRow">
-                    <span>Surface lighting</span>
-                    <input type="checkbox" id="lighting3dCheck">
-                </label>
-            </section>
-
-            <!-- 1 · Detail: what the image can resolve (stage A, analysis) -->
-            <section class="sec" id="secDetail">
-                <div class="sec-head"><span class="sec-badge" aria-hidden="true">1</span><span class="sec-title">Detail</span><span class="sec-summary mono" data-summary="analysis"></span></div>
-                <div class="field">
-                    <div class="field-row"><label for="windowMs" class="field-label">Window length</label><span class="mono" id="windowMsValue">46 ms</span></div>
-                    <input type="range" id="windowMs" min="0" max="1000" step="1" value="806" class="slider" aria-describedby="windowMsHint">
-                    <div class="slider-ends"><span>← Pulses · formants</span><span>Harmonics →</span></div>
+        <!-- ═════ 1 · Analyse ═════ -->
+        <section class="panel-section" data-section="analyse">
+            <div class="sec-label">Spectrum</div>
+            <div class="card">
+                <div class="card-head"><span class="card-title">STFT</span><span class="uses">used by: Spectrogram</span></div>
+                <div class="f">
+                    <div class="r"><label for="windowMs">Window length <span class="pinned">★ pinned</span></label><span class="v" id="windowMsValue">46 ms</span></div>
+                    <input type="range" id="windowMs" min="0" max="1000" step="1" value="806" class="slider">
+                    <div class="ends"><span>← pulses · formants</span><span>harmonics →</span></div>
                     <div class="chip-row">
                         <button type="button" class="chip window-chip" data-window-ms="5">Wideband 5 ms</button>
                         <button type="button" class="chip window-chip" data-window-ms="15">Balanced 15 ms</button>
                         <button type="button" class="chip window-chip" data-window-ms="40">Narrowband 40 ms</button>
                     </div>
-                    <p class="panel-hint" id="windowMsHint">Short windows follow each glottal pulse and show formants as broad bands; long windows resolve the individual harmonics but blur fast changes. The Hz figure is how close two frequencies can be and still separate.</p>
                 </div>
-                <div class="field" data-level="advanced">
-                    <span class="field-label">Window shape</span>
-                    <div class="segmented-control" style="--sc-count: 3">
-                        <input type="radio" name="window-radio" id="win-blackman" value="blackman" checked>
-                        <label for="win-blackman">Blackman</label>
-                        <input type="radio" name="window-radio" id="win-hann" value="hann">
-                        <label for="win-hann">Hann</label>
-                        <input type="radio" name="window-radio" id="win-gauss" value="gauss">
-                        <label for="win-gauss">Gauss</label>
+                <div class="r">
+                    <span>Window shape</span>
+                    <div class="segmented-control seg-inline" style="--sc-count: 3">
+                        <input type="radio" name="window-radio" id="win-blackman" value="blackman" checked><label for="win-blackman">Blackman</label>
+                        <input type="radio" name="window-radio" id="win-hann" value="hann"><label for="win-hann">Hann</label>
+                        <input type="radio" name="window-radio" id="win-gauss" value="gauss"><label for="win-gauss">Gauss</label>
                         <span class="selection-indicator"></span>
                     </div>
                 </div>
-                <div class="field" data-level="advanced">
-                    <span class="field-label">Analysis method</span>
-                    <div class="method-grid" role="radiogroup" aria-label="Analysis method">
-                        <label class="method-tile">
-                            <input type="radio" name="analysis-radio" value="stft" checked>
-                            <svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></svg>
-                            <span class="method-name">STFT</span><span class="method-tag mono">Hz</span>
-                        </label>
-                        <label class="method-tile is-planned" title="Planned">
-                            <input type="radio" name="analysis-radio" value="reassigned" disabled>
-                            <svg viewBox="0 0 24 24"><path d="M3 8c4-2 8 2 12 0s4-1 6-1M3 13c4-2 8 2 12 0s4-1 6-1M3 18c4-2 8 2 12 0s4-1 6-1"/></svg>
-                            <span class="method-name">Reassigned</span><span class="method-tag mono">planned</span>
-                        </label>
-                        <label class="method-tile is-planned" title="Planned">
-                            <input type="radio" name="analysis-radio" value="cqt" disabled>
-                            <svg viewBox="0 0 24 24"><path d="M3 20h18M3 14h18M3 10h18M3 7.5h18M3 5.8h18"/></svg>
-                            <span class="method-name">CQT / Wavelet</span><span class="method-tag mono">planned</span>
-                        </label>
-                        <label class="method-tile is-planned" title="Planned">
-                            <input type="radio" name="analysis-radio" value="cochlea" disabled>
-                            <svg viewBox="0 0 24 24"><path d="M12 12a2 2 0 1 1 2 2 4 4 0 1 1-4-4 6 6 0 1 1 6 6"/></svg>
-                            <span class="method-name">Cochleagram</span><span class="method-tag mono">planned</span>
-                        </label>
-                        <label class="method-tile is-planned" title="Planned · researcher">
-                            <input type="radio" name="analysis-radio" value="correlo" disabled>
-                            <svg viewBox="0 0 24 24"><path d="M5 20V4M11 20V9M17 20V13"/></svg>
-                            <span class="method-name">Correlogram</span><span class="method-tag mono">planned</span>
-                        </label>
-                        <label class="method-tile is-planned" title="Planned · researcher">
-                            <input type="radio" name="analysis-radio" value="cepstro" disabled>
-                            <svg viewBox="0 0 24 24"><path d="M3 17c3 0 4-10 6-10s3 10 6 10 4-4 6-4"/></svg>
-                            <span class="method-name">Cepstrogram</span><span class="method-tag mono">planned</span>
-                        </label>
-                    </div>
-    <p class="panel-hint" id="analysisHint"></p>
+                <div class="f">
+                    <div class="r"><label for="smoothingMs">Temporal smoothing</label><span class="v" id="smoothingMsValue">10 ms</span></div>
+                    <input type="range" id="smoothingMs" min="0" max="150" step="1" value="10" class="slider">
+                    <div class="h">Less flicker, but reacts later. Adds to the trail set by Persistence.</div>
                 </div>
-                <div class="field is-planned" title="Planned" data-level="advanced">
-                    <span class="field-label">Cepstral lifter <em>planned</em></span>
-                    <div class="segmented-control" style="--sc-count: 3">
-                        <input type="radio" name="lifter-radio" id="lifter-off" value="off" checked>
-                        <label for="lifter-off">Off</label>
-                        <input type="radio" name="lifter-radio" id="lifter-env" value="envelope" disabled>
-                        <label for="lifter-env">Envelope</label>
-                        <input type="radio" name="lifter-radio" id="lifter-harm" value="harmonics" disabled>
-                        <label for="lifter-harm">Harmonics</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                </div>
-            </section>
+            </div>
 
-            <!-- 2 · Range: which part of the sound (stage B, axis) -->
-            <section class="sec" id="secRange">
-                <div class="sec-head"><span class="sec-badge" aria-hidden="true">2</span><span class="sec-title">Range</span><span class="sec-summary mono" data-summary="freq"></span></div>
-                <div class="field">
-                    <span class="field-label">Quick ranges</span>
-                    <div class="chip-row">
-                        <button class="preset-btn chip" data-preset="default">Speech 0–4 kHz</button>
-                        <button class="preset-btn chip" data-preset="music">Music 20–20 kHz</button>
+            <div class="sec-label sec-label-row"><span>Features</span><span class="live-head">live value</span></div>
+            <div class="card">
+                <div class="card-head"><span class="card-title">f₀ · pitch</span><span class="uses">→ vertical</span><span class="live" id="f0Live">—</span></div>
+                <div class="grid2">
+                    <div class="f">
+                        <div class="r"><label for="pitchMin">Search from</label><span class="v" id="pitchMinValue">70 Hz</span></div>
+                        <input type="range" id="pitchMin" min="40" max="300" step="5" value="70" class="slider">
+                    </div>
+                    <div class="f">
+                        <div class="r"><label for="pitchMax">up to</label><span class="v" id="pitchMaxValue">1000 Hz</span></div>
+                        <input type="range" id="pitchMax" min="150" max="2000" step="10" value="1000" class="slider">
                     </div>
                 </div>
-                <div class="field">
-                    <div class="field-row">
-                        <span class="field-label">Frequencies shown</span>
-                        <span class="mono"><span id="minFreqLabel">0 Hz</span> – <span id="maxFreqLabel">4000 Hz</span></span>
+                <div class="h">Where YIN looks for f₀. How much of it is shown is the vertical axis in Layers.</div>
+                <div class="grid2">
+                    <div class="f">
+                        <div class="r"><label for="pitchVoicingDb">Voicing level</label><span class="v" id="pitchVoicingDbValue">−55 dBFS</span></div>
+                        <input type="range" id="pitchVoicingDb" min="-80" max="-25" step="1" value="-55" class="slider">
                     </div>
-                    <div class="dual-slider">
+                    <div class="f">
+                        <div class="r"><label for="pitchThreshold">YIN threshold</label><span class="v" id="pitchThresholdValue">0.15</span></div>
+                        <input type="range" id="pitchThreshold" min="0.05" max="0.40" step="0.01" value="0.15" class="slider">
+                    </div>
+                </div>
+                <div class="h">Quieter frames count as unvoiced. Lower threshold = stricter: fewer, more reliable values.</div>
+            </div>
+            <div class="card">
+                <div class="card-head"><span class="card-title">Level · dB</span><span class="uses">→ size, heat</span><span class="live" id="levelLive">—</span></div>
+                <div class="h">RMS of each frame, measured from the voicing level up. Live values show while Feature Marks are on.</div>
+            </div>
+            <div class="card card-planned">
+                <div class="card-head"><span class="card-title">+ Add feature</span><span class="planned-tag">planned</span></div>
+                <div class="h">Spectral entropy, centroid, HNR … each becomes a source you can route to a Feature Marks channel in Layers.</div>
+            </div>
+        </section>
+
+        <!-- ═════ 2 · Layers ═════ -->
+        <section class="panel-section" data-section="layers">
+            <div class="r"><span class="h">Top draws over bottom</span></div>
+            <div class="layer-list">
+                <button type="button" class="lyr" data-layer="marks">
+                    <span class="lyr-dot" aria-hidden="true"></span><b>Feature Marks</b><span class="lyr-sum" data-summary="marksRow"></span>
+                </button>
+                <button type="button" class="lyr" data-layer="spec">
+                    <span class="lyr-dot" aria-hidden="true"></span><b>Spectrogram</b><span class="lyr-sum" data-summary="specRow"></span>
+                </button>
+            </div>
+
+            <!-- Shared vertical axis: frequency, for every layer that puts frequency up -->
+            <div class="card" id="axisCard">
+                <div class="card-head"><span class="card-title">Vertical · frequency</span><span class="uses">shared by both layers</span></div>
+                <div class="f">
+                    <div class="r"><span>Range</span><span class="v"><span id="minFreqLabel">50 Hz</span> – <span id="maxFreqLabel">4000 Hz</span></span></div>
+                    <div class="dual-slider" id="freqRange">
                         <div class="slider-track"></div>
                         <div class="slider-range"></div>
-                        <input type="range" id="minFreq" min="0" max="1000" value="0" class="range-slider-input" aria-label="Minimum frequency">
-                        <input type="range" id="maxFreq" min="0" max="1000" value="1000" class="range-slider-input" aria-label="Maximum frequency">
+                        <input type="range" id="minFreq" min="0" max="1000" value="0" class="range-slider-input" aria-label="Lowest frequency shown">
+                        <input type="range" id="maxFreq" min="0" max="1000" value="1000" class="range-slider-input" aria-label="Highest frequency shown">
                     </div>
-                    <div class="field-row" data-level="advanced">
-                        <label for="maxFreqInput" class="field-sublabel">Slider reaches up to</label>
-                        <span class="number-input"><input type="number" id="maxFreqInput" min="0" max="22050" value="4000"><span>Hz</span></span>
+                    <div class="r">
+                        <div class="chip-row">
+                            <button type="button" class="preset-btn chip" data-preset="pitch">Pitch 60–1k</button>
+                            <button type="button" class="preset-btn chip" data-preset="default">Speech 0–4k</button>
+                            <button type="button" class="preset-btn chip" data-preset="music">Music 20–20k</button>
+                        </div>
+                        <span class="number-input" title="Highest frequency the range slider reaches"><input type="number" id="maxFreqInput" min="0" max="22050" value="4000" aria-label="Range slider maximum (Hz)"><span>Hz max</span></span>
                     </div>
                 </div>
-                <div class="field">
-                    <span class="field-label">Scale</span>
-                    <div class="segmented-control" style="--sc-count: 5">
-                        <input type="radio" name="scale-radio" id="scale-linear" value="linear" checked>
-                        <label for="scale-linear">Linear</label>
-                        <input type="radio" name="scale-radio" id="scale-log" value="log">
-                        <label for="scale-log">Log</label>
-                        <input type="radio" name="scale-radio" id="scale-mel" value="mel">
-                        <label for="scale-mel">Mel</label>
-                        <input type="radio" name="scale-radio" id="scale-bark" value="bark">
-                        <label for="scale-bark">Bark</label>
-                        <input type="radio" name="scale-radio" id="scale-erb" value="erb">
-                        <label for="scale-erb">ERB</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                    <p class="panel-hint" id="scaleHint"></p>
-                </div>
-            </section>
-
-            <!-- 3 · Visibility: how much shows up (stage C, level) -->
-            <section class="sec" id="secVis">
-                <div class="sec-head"><span class="sec-badge" aria-hidden="true">3</span><span class="sec-title">Visibility</span><span class="sec-summary mono" data-summary="level"></span></div>
-                <div class="field">
-                    <div class="field-row"><label for="sensitivity" class="field-label">Sensitivity</label><span class="mono" id="sensitivityValue">ceiling −30 dB</span></div>
-                    <input type="range" id="sensitivity" min="0" max="70" step="1" value="30" class="slider">
-                    <div class="slider-ends"><span>← Loud sounds only</span><span>Quiet sounds too →</span></div>
-                    <p class="panel-hint">Slides the whole visible window of levels. Turn it down if harmonics turn into flat solid blocks.</p>
-                </div>
-                <div class="field">
-                    <div class="field-row"><label for="contrast" class="field-label">Contrast</label><span class="mono" id="contrastValue">70 dB shown</span></div>
-                    <input type="range" id="contrast" min="10" max="100" step="1" value="40" class="slider">
-                    <div class="slider-ends"><span>← Soft · faint detail</span><span>Hard · peaks only →</span></div>
-                    <div class="field-row"><span class="field-sublabel">Clipped now</span><span class="mono" id="clipReadout">—</span></div>
-                </div>
-                <div class="field" data-level="advanced">
-                    <span class="field-label">Exact level window (dB)</span>
-                    <div class="field-row"><label for="maxDb" class="field-sublabel">Ceiling — louder is clipped</label><span class="mono" id="maxDbValue">−30 dB</span></div>
-                    <input type="range" id="maxDb" min="-70" max="0" step="1" value="-30" class="slider">
-                    <div class="field-row"><label for="minDb" class="field-sublabel">Floor — quieter is blank</label><span class="mono" id="minDbValue">−100 dB</span></div>
-                    <input type="range" id="minDb" min="-170" max="-10" step="1" value="-100" class="slider">
-                    <p class="panel-hint">Sensitivity moves both together; Contrast is the gap between them.</p>
-                </div>
-                <div class="field" data-level="advanced">
-                    <span class="field-label">Compression</span>
-                    <div class="segmented-control" style="--sc-count: 3">
-                        <input type="radio" name="levelmode-radio" id="level-db" value="db" checked>
-                        <label for="level-db">dB</label>
-                        <input type="radio" name="levelmode-radio" id="level-power" value="power" disabled>
-                        <label for="level-power" title="Planned">Power ^⅓</label>
-                        <input type="radio" name="levelmode-radio" id="level-linear" value="linear" disabled>
-                        <label for="level-linear" title="Planned">Linear</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                    <p class="panel-hint">Power ^⅓ (loudness-like) and linear are planned; they need the float spectrum the cochleagram step introduces.</p>
-                </div>
-                <div class="field" data-level="advanced">
-                    <div class="field-row"><label for="noiseThreshold" class="field-label">Noise threshold</label><span class="mono" id="noiseThresholdValue">0%</span></div>
-                    <input type="range" id="noiseThreshold" min="0" max="100" value="0" class="slider">
-                    <p class="panel-hint">Blanks the weakest part of what remains after the floor. Mostly redundant with Contrast; kept for fine-tuning.</p>
-                </div>
-                <button type="button" class="link-row" data-goto-panel="colour">
-                    <span class="link-row-text">Colormap · <b id="colormapLinkName">Viridis</b></span>
-                    <i class="swatch" id="colormapLinkSwatch" aria-hidden="true"></i>
-                    <span class="link-row-go">Colour ›</span>
-                </button>
-            </section>
-        </section>
-
-        <!-- ═════ Features: measured properties drawn as marks ═════ -->
-        <section class="panel-section" data-section="features">
-            <h2>Features</h2>
-            <p class="panel-hint">Measured properties of the voice, drawn as marks. Currently: the pitch contour, its deviation scaled by k.</p>
-
-            <nav class="jump-bar" aria-label="Jump to">
-                <button type="button" data-jump="fContour">Contour</button>
-                <button type="button" data-jump="fAxis">Axis</button>
-                <button type="button" data-jump="fLayers">Layers</button>
-                <button type="button" data-jump="fTrack" data-level="advanced">Tracking</button>
-            </nav>
-
-            <section class="sec" id="fContour">
-                <div class="sec-head"><span class="sec-title">Pitch contour</span><span class="sec-summary mono" data-summary="contour"></span></div>
-                <div class="field">
-                    <span class="field-label">Style</span>
-                    <div class="segmented-control" style="--sc-count: 4">
-                        <input type="radio" name="pitchstyle-radio" id="pitchstyle-line" value="line">
-                        <label for="pitchstyle-line">Line</label>
-                        <input type="radio" name="pitchstyle-radio" id="pitchstyle-ribbon" value="ribbon" checked>
-                        <label for="pitchstyle-ribbon">Ribbon</label>
-                        <input type="radio" name="pitchstyle-radio" id="pitchstyle-plume" value="plume">
-                        <label for="pitchstyle-plume">Plume</label>
-                        <input type="radio" name="pitchstyle-radio" id="pitchstyle-flight" value="flight">
-                        <label for="pitchstyle-flight">Flight</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                    <p class="panel-hint" id="pitchStyleHint"></p>
-                </div>
-                <div class="field">
-                    <div class="field-row"><label for="pitchK" class="field-label">Deviation gain k</label><span class="mono" id="pitchKValue">×1.00</span></div>
-                    <input type="range" id="pitchK" min="0" max="6" step="0.05" value="1" class="slider">
-                    <p class="panel-hint">Shown f₀ = ref · (f₀ / ref)<sup>k</sup>: deviations from the reference are scaled k times in cents. k = 1 is the raw contour, k = 0 the reference alone.</p>
-                </div>
-                <div class="field">
-                    <span class="field-label">Reference</span>
-                    <div class="segmented-control" style="--sc-count: 2">
-                        <input type="radio" name="pitchref-radio" id="pitchref-moving" value="moving" checked>
-                        <label for="pitchref-moving">Moving average</label>
-                        <input type="radio" name="pitchref-radio" id="pitchref-utterance" value="utterance">
-                        <label for="pitchref-utterance">Utterance mean</label>
-                        <span class="selection-indicator"></span>
-                    </div>
-                    <div id="pitchRefMsRow">
-                        <div class="field-row"><label for="pitchRefMs" class="field-sublabel">Averaging time</label><span class="mono" id="pitchRefMsValue">300 ms</span></div>
-                        <input type="range" id="pitchRefMs" min="50" max="1500" step="10" value="300" class="slider">
-                    </div>
-                    <p class="panel-hint">Moving average follows the slow trend, so mainly modulation (vibrato, jitter) is amplified. Utterance mean amplifies the whole intonation contour.</p>
-                </div>
-            </section>
-
-            <section class="sec" id="fAxis">
-                <div class="sec-head"><span class="sec-title">Pitch axis</span><span class="sec-summary mono" data-summary="paxis"></span></div>
-                <div class="field">
-                    <div class="field-row"><label for="pitchMin" class="field-sublabel">Lowest</label><span class="mono" id="pitchMinValue">70 Hz</span></div>
-                    <input type="range" id="pitchMin" min="40" max="300" step="5" value="70" class="slider">
-                    <div class="field-row"><label for="pitchMax" class="field-sublabel">Highest</label><span class="mono" id="pitchMaxValue">1000 Hz</span></div>
-                    <input type="range" id="pitchMax" min="150" max="1500" step="10" value="1000" class="slider">
-                    <p class="panel-hint">Log scale. Also the f₀ search range. FFT 2048 or larger (Spectral › A) is needed below ~95 Hz.</p>
-                </div>
-            </section>
-
-            <section class="sec" id="fLayers">
-                <div class="sec-head"><span class="sec-title">Layers</span><span class="sec-summary mono" data-summary="layers"></span></div>
-                <label class="toggle" id="pitchShowRawRow"><span>Raw f₀ (dotted)</span><input type="checkbox" id="pitchShowRaw" checked></label>
-                <label class="toggle" id="pitchUnderlayRow"><span>Spectral image underneath</span><input type="checkbox" id="pitchUnderlay" checked></label>
-                <button type="button" class="link-row" data-goto-panel="spectral" data-keep-mapping>
-                    <span class="link-row-text">Underlay uses Spectral A and C: <span class="mono" data-summary="underlay"></span>. Its axis follows the pitch axis.</span>
-                    <span class="link-row-go">Spectral ›</span>
-                </button>
-                <label class="toggle" id="pitchColorRow"><span>Line colour</span><input type="color" id="pitchColor" value="#FF6A3D" class="color-input"></label>
-                <p class="panel-hint" id="pitchLayersHint" hidden>Free flight has no time axis, so there is no spectral image or raw f₀ under it.</p>
-            </section>
-
-            <section class="sec" id="fTrack" data-level="advanced">
-                <div class="sec-head"><span class="sec-title">Tracking</span><span class="sec-summary mono" data-summary="tracking"></span></div>
-                <div class="field">
-                    <div class="field-row"><label for="pitchVoicingDb" class="field-sublabel">Voicing level</label><span class="mono" id="pitchVoicingDbValue">−55 dBFS</span></div>
-                    <input type="range" id="pitchVoicingDb" min="-80" max="-25" step="1" value="-55" class="slider">
-                    <p class="panel-hint">Quieter frames count as unvoiced (no contour).</p>
-                </div>
-                <div class="field">
-                    <div class="field-row"><label for="pitchThreshold" class="field-sublabel">Periodicity threshold</label><span class="mono" id="pitchThresholdValue">0.15</span></div>
-                    <input type="range" id="pitchThreshold" min="0.05" max="0.40" step="0.01" value="0.15" class="slider">
-                    <p class="panel-hint">YIN threshold: lower = stricter — fewer, but more reliable f₀ values. The analysis window is the FFT size set under Spectral › A.</p>
-                </div>
-            </section>
-        </section>
-
-        <section class="panel-section" data-section="colour">
-            <h2>Colour</h2>
-            <p class="panel-hint">Shared by all mappings · showing for <b class="scope-name">2D spectrogram</b>. Applies to the canvas only — the interface stays light.</p>
-            <fieldset class="field">
-                <legend>Colormap</legend>
-                <label class="choice colormap-option">
-                    <input type="radio" name="colormap-radio" value="reversed_greyscale">
-                    <span>Ink</span><i class="swatch swatch-ink"></i>
-                </label>
-                <label class="choice colormap-option">
-                    <input type="radio" name="colormap-radio" value="viridis" checked>
-                    <span>Viridis</span><i class="swatch swatch-viridis"></i>
-                </label>
-                <label class="choice colormap-option">
-                    <input type="radio" name="colormap-radio" value="experimental">
-                    <span>Crossmodal</span><i class="swatch swatch-crossmodal"></i>
-                </label>
-                <label class="choice colormap-option">
-                    <input type="radio" name="colormap-radio" value="greyscale">
-                    <span>Greyscale</span><i class="swatch swatch-grey"></i>
-                </label>
-            </fieldset>
-            <div class="field">
-                <span class="field-label">Canvas ground</span>
-                <div class="segmented-control" style="--sc-count: 3">
-                    <input type="radio" name="background-radio" id="bg-white" value="white">
-                    <label for="bg-white">Paper</label>
-                    <input type="radio" name="background-radio" id="bg-dark" value="dark" checked>
-                    <label for="bg-dark">Night</label>
-                    <input type="radio" name="background-radio" id="bg-transparent" value="transparent">
-                    <label for="bg-transparent">Clear</label>
+                <div class="segmented-control" style="--sc-count: 5">
+                    <input type="radio" name="scale-radio" id="scale-linear" value="linear"><label for="scale-linear">Linear</label>
+                    <input type="radio" name="scale-radio" id="scale-log" value="log" checked><label for="scale-log">Log</label>
+                    <input type="radio" name="scale-radio" id="scale-mel" value="mel"><label for="scale-mel">Mel</label>
+                    <input type="radio" name="scale-radio" id="scale-bark" value="bark"><label for="scale-bark">Bark</label>
+                    <input type="radio" name="scale-radio" id="scale-erb" value="erb"><label for="scale-erb">ERB</label>
                     <span class="selection-indicator"></span>
                 </div>
-                <label class="toggle" id="softEdgeOption" data-applies="spec2d" style="display:none">
-                    <span>Soft edges</span>
-                    <input type="checkbox" id="softEdgeCheck" checked>
-                </label>
+                <div class="h" id="scaleHint"></div>
             </div>
-        </section>
 
-        <section class="panel-section" data-section="time">
-            <h2>Time</h2>
-            <p class="panel-hint">Shared by all mappings · showing for <b class="scope-name">2D spectrogram</b>.</p>
-            <div class="field" id="timeLayoutField">
-                <span class="field-label">Layout</span>
-                <div class="segmented-control" style="--sc-count: 4">
-                    <input type="radio" name="timelayout-radio" id="timelayout-edge" value="edge">
-                    <label for="timelayout-edge">Edge</label>
-                    <input type="radio" name="timelayout-radio" id="timelayout-mirror" value="mirror" checked>
-                    <label for="timelayout-mirror">Mirror</label>
-                    <input type="radio" name="timelayout-radio" id="timelayout-head" value="head">
-                    <label for="timelayout-head">Centre</label>
-                    <input type="radio" name="timelayout-radio" id="timelayout-radial" value="radial">
-                    <label for="timelayout-radial">Sunrise</label>
+            <!-- Feature Marks: features → visual channels -->
+            <div class="card layer-card" id="marksCard" data-layer-card="marks">
+                <div class="card-head"><span class="card-title">Feature Marks</span><span class="h">shape</span></div>
+                <div class="segmented-control" style="--sc-count: 5">
+                    <input type="radio" name="marks-radio" id="marks-off" value="off"><label for="marks-off">Off</label>
+                    <input type="radio" name="marks-radio" id="marks-line" value="line"><label for="marks-line">Line</label>
+                    <input type="radio" name="marks-radio" id="marks-ribbon" value="ribbon" checked><label for="marks-ribbon">Ribbon</label>
+                    <input type="radio" name="marks-radio" id="marks-plume" value="plume"><label for="marks-plume">Plume</label>
+                    <input type="radio" name="marks-radio" id="marks-flight" value="flight"><label for="marks-flight">Flight</label>
                     <span class="selection-indicator"></span>
                 </div>
-                <p class="panel-hint" id="timeLayoutHint">Now is the vertical centre line; the same history flows out to both sides, symmetrically.</p>
+                <div class="card-body" id="marksBody">
+                    <div class="h" id="pitchStyleHint"></div>
+                    <div class="card-head"><span class="card-title">Mapping</span><span class="h">feature → visual channel</span></div>
+                    <div class="mt">
+                        <div class="mh"><span>CHANNEL</span><span>SOURCE</span><span>RANGE · CURVE</span></div>
+                        <div class="mr">
+                            <span>vertical</span>
+                            <span class="src feat">f₀</span>
+                            <span class="v" data-summary="axisShort"></span>
+                            <div class="sub">
+                                <div class="r"><label for="pitchK">Gain k</label><span class="v" id="pitchKValue">×1.00</span></div>
+                                <input type="range" id="pitchK" min="0" max="6" step="0.05" value="1" class="slider">
+                                <div class="h">Shown f₀ = ref · (f₀ / ref)<sup>k</sup>: deviations from the reference are scaled k times in cents.</div>
+                                <div class="r">
+                                    <div class="segmented-control seg-inline" style="--sc-count: 2">
+                                        <input type="radio" name="pitchref-radio" id="pitchref-moving" value="moving" checked><label for="pitchref-moving">Moving avg</label>
+                                        <input type="radio" name="pitchref-radio" id="pitchref-utterance" value="utterance"><label for="pitchref-utterance">Utterance</label>
+                                        <span class="selection-indicator"></span>
+                                    </div>
+                                </div>
+                                <div class="f" id="pitchRefMsRow">
+                                    <div class="r"><label for="pitchRefMs">Averaging time</label><span class="v" id="pitchRefMsValue">300 ms</span></div>
+                                    <input type="range" id="pitchRefMs" min="50" max="1500" step="10" value="300" class="slider">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mr">
+                            <span>size · heat</span>
+                            <span class="src feat">Level dB</span>
+                            <span class="v" id="pitchLoudRangeDbValue">voicing … +40 dB</span>
+                            <div class="sub" id="pitchLoudRow">
+                                <input type="range" id="pitchLoudRangeDb" min="10" max="70" step="1" value="40" class="slider" aria-label="Level span above the voicing level">
+                                <div class="h">Smallest and coolest at the voicing level, largest and hottest this many dB above it.</div>
+                            </div>
+                        </div>
+                        <div class="mr mr-planned">
+                            <span>texture</span>
+                            <span class="src none">none</span>
+                            <span class="h">planned: spectral entropy …</span>
+                        </div>
+                    </div>
+                    <label class="toggle" id="pitchShowRawRow"><span>Raw f₀ (dotted)</span><input type="checkbox" id="pitchShowRaw" checked></label>
+                    <label class="toggle" id="pitchColorRow"><span>Line colour</span><input type="color" id="pitchColor" value="#FF6A3D" class="color-input"></label>
+                </div>
             </div>
-            <div class="field" id="timeModeField" data-applies="pitch">
-                <span class="field-label">Mode</span>
+
+            <!-- Spectrogram: level → colour (height in 3D); frequency on the shared axis -->
+            <div class="card layer-card" id="specCard" data-layer-card="spec">
+                <div class="card-head"><span class="card-title">Spectrogram</span>
+                    <div class="segmented-control seg-inline" style="--sc-count: 3">
+                        <input type="radio" name="spec-radio" id="spec-off" value="off"><label for="spec-off">Off</label>
+                        <input type="radio" name="spec-radio" id="spec-2d" value="2d" checked><label for="spec-2d">2D</label>
+                        <input type="radio" name="spec-radio" id="spec-3d" value="3d"><label for="spec-3d">3D</label>
+                        <span class="selection-indicator"></span>
+                    </div>
+                </div>
+                <div class="card-body" id="specBody">
+                    <div class="mapk"><b>frequency</b> → vertical <span class="h">(shared axis above)</span></div>
+                    <div class="mapk"><b>level dB</b> → colour</div>
+                    <div class="f">
+                        <div class="r"><span>dB range <span class="pinned">★ pinned</span></span><span class="v" id="dbRangeValue">−100 … −30 dB</span></div>
+                        <div class="dual-slider db-range" id="dbRange">
+                            <div class="slider-track"></div>
+                            <div class="slider-range" title="Drag to move the whole range"></div>
+                            <input type="range" id="minDb" min="-120" max="0" step="1" value="-100" class="range-slider-input" aria-label="Floor (dB): quieter is blank">
+                            <input type="range" id="maxDb" min="-120" max="0" step="1" value="-30" class="range-slider-input" aria-label="Ceiling (dB): louder is clipped">
+                        </div>
+                        <div class="r"><span class="h">Clipped <span id="clipReadout">—</span> · dynamic range <span id="dynRangeValue">70 dB</span></span></div>
+                        <div class="h">Drag the bar to move both ends; drag an end to change the dynamic range.</div>
+                    </div>
+                    <div class="f">
+                        <div class="r"><label for="noiseThreshold">Noise threshold</label><span class="v" id="noiseThresholdValue">0%</span></div>
+                        <input type="range" id="noiseThreshold" min="0" max="100" value="0" class="slider">
+                    </div>
+                    <div class="cm-grid" role="radiogroup" aria-label="Colormap">
+                        <label class="cm"><input type="radio" name="colormap-radio" value="reversed_greyscale"><span>Ink</span><i class="swatch swatch-ink"></i></label>
+                        <label class="cm"><input type="radio" name="colormap-radio" value="viridis" checked><span>Viridis</span><i class="swatch swatch-viridis"></i></label>
+                        <label class="cm"><input type="radio" name="colormap-radio" value="experimental"><span>Crossmodal</span><i class="swatch swatch-crossmodal"></i></label>
+                        <label class="cm"><input type="radio" name="colormap-radio" value="greyscale"><span>Greyscale</span><i class="swatch swatch-grey"></i></label>
+                    </div>
+
+                    <div class="mapk">rendering</div>
+                    <div class="f" id="boostField">
+                        <div class="r"><label for="boostIntensity">Onset flash</label><span class="v" id="boostIntensityValue">2.5</span></div>
+                        <input type="range" id="boostIntensity" min="0" max="5" step="0.1" value="2.5" class="slider">
+                    </div>
+                    <label class="toggle" id="softEdgeOption"><span>Soft edges</span><input type="checkbox" id="softEdgeCheck" checked></label>
+
+                    <div class="sub-card" id="spec3dField">
+                        <div class="mapk"><b>level dB</b> → height · 3D</div>
+                        <div class="segmented-control" style="--sc-count: 2">
+                            <input type="radio" name="style3d-radio" id="style3d-surface" value="surface" checked><label for="style3d-surface">Surface</label>
+                            <input type="radio" name="style3d-radio" id="style3d-wireframe" value="wireframe"><label for="style3d-wireframe">Wireframe</label>
+                            <span class="selection-indicator"></span>
+                        </div>
+                        <div class="segmented-control" style="--sc-count: 4">
+                            <input type="radio" name="camera3d-radio" id="cam3d-front" value="front" checked><label for="cam3d-front">Front</label>
+                            <input type="radio" name="camera3d-radio" id="cam3d-side" value="side"><label for="cam3d-side">Side</label>
+                            <input type="radio" name="camera3d-radio" id="cam3d-oblique" value="oblique"><label for="cam3d-oblique">Oblique</label>
+                            <input type="radio" name="camera3d-radio" id="cam3d-top" value="top"><label for="cam3d-top">Top</label>
+                            <span class="selection-indicator"></span>
+                        </div>
+                        <div class="h">Drag on the canvas to orbit, scroll to zoom; pick a camera again to reset.</div>
+                        <div class="f" id="heightScale3dRow">
+                            <div class="r"><label for="heightScale3d">Height</label><span class="v" id="heightScale3dValue">0.60</span></div>
+                            <input type="range" id="heightScale3d" min="0.1" max="1.5" step="0.05" value="0.6" class="slider">
+                        </div>
+                        <label class="toggle" id="lighting3dRow"><span>Surface lighting</span><input type="checkbox" id="lighting3dCheck"></label>
+                        <div class="f" id="fade3dRow">
+                            <div class="r"><span>Fade</span></div>
+                            <div class="segmented-control" style="--sc-count: 2">
+                                <input type="radio" name="fade3d-radio" id="fade3d-distance" value="distance" checked><label for="fade3d-distance">By distance</label>
+                                <input type="radio" name="fade3d-radio" id="fade3d-persistence" value="persistence"><label for="fade3d-persistence">Persistence</label>
+                                <span class="selection-indicator"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="h" id="layerComboHint"></div>
+        </section>
+
+        <!-- ═════ 3 · Layout ═════ -->
+        <section class="panel-section" data-section="layout">
+            <div class="tile-row" role="radiogroup" aria-label="Layout preset">
+                <label class="tile"><input type="radio" name="timelayout-radio" id="timelayout-edge" value="edge">
+                    <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><rect x="1" y="1" width="28" height="14" rx="2" fill="none" stroke="#8C8A83"/><path d="M19.7 3v10" stroke="#B33A0C" stroke-width="2"/><path d="M4 8h13" stroke="#8C8A83"/></svg>Edge ⅓</label>
+                <label class="tile"><input type="radio" name="timelayout-radio" id="timelayout-mirror" value="mirror" checked>
+                    <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><rect x="1" y="1" width="28" height="14" rx="2" fill="none" stroke="#8C8A83"/><path d="M15 3v10" stroke="#B33A0C" stroke-width="2"/><path d="M4 8h8M18 8h8" stroke="#8C8A83"/></svg>Mirror</label>
+                <label class="tile"><input type="radio" name="timelayout-radio" id="timelayout-radial" value="radial">
+                    <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><path d="M3 14a12 12 0 0 1 24 0" fill="none" stroke="#8C8A83"/><path d="M2 14h26" stroke="#8C8A83"/><circle cx="15" cy="14" r="1.8" fill="#B33A0C"/></svg>Radial</label>
+            </div>
+            <div class="h" id="timeLayoutHint"></div>
+
+            <div class="card" id="radialShapeField">
+                <div class="card-head"><span class="card-title">Radial shape</span></div>
                 <div class="segmented-control" style="--sc-count: 2">
-                    <input type="radio" name="timemode-radio" id="timemode-scroll" value="scroll">
-                    <label for="timemode-scroll">Scroll</label>
-                    <input type="radio" name="timemode-radio" id="timemode-sweep" value="sweep" checked>
-                    <label for="timemode-sweep">Sweep</label>
+                    <input type="radio" name="radialshape-radio" id="radialshape-half" value="half" checked><label for="radialshape-half">Half (sunrise)</label>
+                    <input type="radio" name="radialshape-radio" id="radialshape-full" value="full"><label for="radialshape-full">Full circle</label>
                     <span class="selection-indicator"></span>
                 </div>
-                <p class="panel-hint" id="timeModeHint">Scroll moves the history across the screen. Sweep keeps the screen still, like a heart monitor: new pitch and spectrum are written left to right and wrap round over the last pass.</p>
-                <div id="sweepTimeRow" hidden>
-                    <div class="field-row"><label for="pitchSweepS" class="field-sublabel">Sweep time</label><span class="mono" id="pitchSweepSValue">4.0 s</span></div>
+                <div class="h" id="radialShapeHint"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><span class="card-title">Time</span><span class="h">shared by every layer</span></div>
+                <div class="f" id="directionField">
+                    <div class="r"><span>Direction</span></div>
+                    <div class="segmented-control" style="--sc-count: 2">
+                        <input type="radio" name="direction-radio" id="direction-left" value="left" checked><label for="direction-left">← Leftward</label>
+                        <input type="radio" name="direction-radio" id="direction-right" value="right"><label for="direction-right">Rightward →</label>
+                        <span class="selection-indicator"></span>
+                    </div>
+                </div>
+                <div class="f" id="timeModeField">
+                    <div class="r"><span>Motion</span></div>
+                    <div class="segmented-control" style="--sc-count: 2">
+                        <input type="radio" name="timemode-radio" id="timemode-scroll" value="scroll"><label for="timemode-scroll">Scroll</label>
+                        <input type="radio" name="timemode-radio" id="timemode-sweep" value="sweep" checked><label for="timemode-sweep">Sweep</label>
+                        <span class="selection-indicator"></span>
+                    </div>
+                    <div class="h" id="timeModeHint"></div>
+                </div>
+                <div class="f" id="sweepTimeRow">
+                    <div class="r"><label for="pitchSweepS">Sweep time</label><span class="v" id="pitchSweepSValue">4.0 s</span></div>
                     <input type="range" id="pitchSweepS" min="2" max="10" step="0.5" value="4" class="slider">
                 </div>
-            </div>
-            <div class="field" id="speedField">
-                <span class="field-label">Speed</span>
-                <div class="segmented-control" style="--sc-count: 3">
-                    <input type="radio" name="speed-radio" id="speed-slow" value="slow">
-                    <label for="speed-slow">Slow</label>
-                    <input type="radio" name="speed-radio" id="speed-medium" value="medium" checked>
-                    <label for="speed-medium">Medium</label>
-                    <input type="radio" name="speed-radio" id="speed-fast" value="fast">
-                    <label for="speed-fast">Fast</label>
-                    <span class="selection-indicator"></span>
+                <div class="f" id="speedField">
+                    <div class="r"><span>Speed</span><span class="h">space per second</span></div>
+                    <div class="segmented-control" style="--sc-count: 3">
+                        <input type="radio" name="speed-radio" id="speed-slow" value="slow"><label for="speed-slow">Slow</label>
+                        <input type="radio" name="speed-radio" id="speed-medium" value="medium" checked><label for="speed-medium">Medium</label>
+                        <input type="radio" name="speed-radio" id="speed-fast" value="fast"><label for="speed-fast">Fast</label>
+                        <span class="selection-indicator"></span>
+                    </div>
                 </div>
-                <p class="panel-hint">How much space one second takes: across the screen in 2D and Pitch × k, in depth in 3D.</p>
-            </div>
-            <div class="field" id="directionField" data-applies="spec2d spec3d pitch">
-                <span class="field-label">Direction</span>
-                <div class="segmented-control" style="--sc-count: 2">
-                    <input type="radio" name="direction-radio" id="direction-left" value="left" checked>
-                    <label for="direction-left">← Leftward</label>
-                    <input type="radio" name="direction-radio" id="direction-right" value="right">
-                    <label for="direction-right">Rightward →</label>
-                    <span class="selection-indicator"></span>
+                <div class="f" id="persistenceField">
+                    <div class="r"><label for="trailLength">Persistence <span class="pinned">★ pinned</span></label><span class="v" id="trailLengthValue">2.0 s</span></div>
+                    <input type="range" id="trailLength" min="0" max="1" step="0.01" value="0.5" class="slider">
+                    <div class="h">Time for the loudest sound to fade out. Applies to the spectrogram and the tail of Feature Marks.</div>
                 </div>
             </div>
-            <div class="field" id="fade3dRow" data-applies="spec3d">
-                <span class="field-label">Fade</span>
-                <div class="segmented-control" style="--sc-count: 2">
-                    <input type="radio" name="fade3d-radio" id="fade3d-distance" value="distance" checked>
-                    <label for="fade3d-distance">By distance</label>
-                    <input type="radio" name="fade3d-radio" id="fade3d-persistence" value="persistence">
-                    <label for="fade3d-persistence">Persistence</label>
-                    <span class="selection-indicator"></span>
+
+            <div class="card">
+                <div class="card-head"><span class="card-title">Ground</span></div>
+                <div class="r">
+                    <span class="h">Clear = transparent, for overlays</span>
+                    <div class="segmented-control seg-inline" style="--sc-count: 3">
+                        <input type="radio" name="background-radio" id="bg-white" value="white"><label for="bg-white">Paper</label>
+                        <input type="radio" name="background-radio" id="bg-dark" value="dark" checked><label for="bg-dark">Night</label>
+                        <input type="radio" name="background-radio" id="bg-transparent" value="transparent"><label for="bg-transparent">Clear</label>
+                        <span class="selection-indicator"></span>
+                    </div>
                 </div>
-                <p class="panel-hint">By distance: only the far end of the terrain darkens. Persistence: the same level-based ageing as 2D, set below. In 3D only the colour fades — the shape keeps its height.</p>
             </div>
-            <div class="field" data-applies="spec2d spec3d-persistence pitch">
-                <div class="field-row"><label for="trailLength" class="field-label">Persistence</label><span class="mono" id="trailLengthValue">2.0 s</span></div>
-                <input type="range" id="trailLength" min="0" max="1" step="0.01" value="0.5" class="slider">
-                <p class="panel-hint">Time for the loudest recent sound to fade out. Every component loses level at the same rate, so quiet parts vanish first.</p>
-            </div>
-            <div class="field" data-level="advanced">
-                <div class="field-row"><label for="smoothingMs" class="field-label">Smoothing</label><span class="mono" id="smoothingMsValue">10 ms</span></div>
-                <input type="range" id="smoothingMs" min="0" max="150" step="1" value="10" class="slider">
-                <p class="panel-hint">Averages each frequency over this time before drawing, so the image flickers less but reacts later. Independent of the screen refresh rate.</p>
-            </div>
-            <div class="field" data-applies="spec2d">
-                <div class="field-row"><label for="boostIntensity" class="field-label">Onset flash</label><span class="mono" id="boostIntensityValue">2.5</span></div>
-                <input type="range" id="boostIntensity" min="0" max="5" step="0.1" value="2.5" class="slider">
-                <p class="panel-hint">A brief highlight where new sound arrives.</p>
-            </div>
+            <div class="h">No frequencies, dB or features here: those belong to each layer.</div>
         </section>
 
-        <section class="panel-section" data-section="presets">
-            <h2>Presets</h2>
-            <div class="field">
-                <label for="participant-id-input" class="field-label">Participant ID</label>
-                <input type="text" id="participant-id-input" class="text-input" placeholder="e.g. P01" maxlength="20" autocomplete="off">
-            </div>
-            <div class="field">
-                <label for="preset-name-input" class="field-label">Save current settings</label>
-                <div class="inline-form">
-                    <input type="text" id="preset-name-input" class="text-input" placeholder="Preset name" maxlength="30" autocomplete="off">
-                    <button id="save-preset-btn" class="btn btn-primary">Save</button>
-                </div>
-            </div>
-            <div id="custom-presets-list" class="custom-presets-list"></div>
-            <button id="export-presets-btn" class="btn btn-ghost">Export JSON</button>
-        </section>
+        </div><!-- /panel-scroll -->
 
-        <div class="panel-mode">
-            <span class="field-label">Show</span>
-            <div class="segmented-control" style="--sc-count: 2">
-                <input type="radio" name="panelmode-radio" id="panelmode-essentials" value="essentials" checked>
-                <label for="panelmode-essentials">Essentials</label>
-                <input type="radio" name="panelmode-radio" id="panelmode-all" value="all">
-                <label for="panelmode-all">All settings</label>
-                <span class="selection-indicator"></span>
-            </div>
+        <!-- Tune together: mirrors of the most cross-adjusted settings -->
+        <div class="pin-strip" aria-label="Tune together">
+            <div class="pin-head"><span>Tune together</span><span class="pin-note">always visible</span></div>
+            <div class="pin-row"><label for="pinWindowMs">Window <i>1</i></label><input type="range" id="pinWindowMs" class="slider" data-mirror="windowMs"><span class="mono pin-val"></span></div>
+            <div class="pin-row"><span>dB range <i>2</i></span>
+                <div class="dual-slider db-range pin-dual">
+                    <div class="slider-track"></div>
+                    <div class="slider-range" title="Drag to move the whole range"></div>
+                    <input type="range" id="pinMinDb" class="range-slider-input" data-mirror="minDb" aria-label="dB floor">
+                    <input type="range" id="pinMaxDb" class="range-slider-input" data-mirror="maxDb" aria-label="dB ceiling">
+                </div>
+                <span class="mono pin-val" data-summary="dbShort"></span></div>
+            <div class="pin-row"><label for="pinTrailLength">Persistence <i>3</i></label><input type="range" id="pinTrailLength" class="slider" data-mirror="trailLength"><span class="mono pin-val"></span></div>
         </div>
-
-        <footer class="panel-footer">
-            <img src="static/ENESlogo2024.png" alt="ENES" class="affiliation-logo">
-            <span>ENES Bioacoustics Lab · 2026</span>
-        </footer>
     </aside>
 
     <!-- ── Stage: the visualisation (also the participant view) ─────────── -->
@@ -544,7 +411,7 @@
             <canvas id="spectrogramCanvas"></canvas>
             <canvas id="overlayCanvas" aria-hidden="true"></canvas>
 
-            <button class="sidebar-show-btn" id="sidebarShowBtn" aria-label="Show sidebar" title="Show sidebar (⌘B / Ctrl+B)">
+            <button class="sidebar-show-btn" id="sidebarShowBtn" type="button" aria-label="Show settings" title="Show settings (⌘B / Ctrl+B)">
                 <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15M13.5 10l2 2-2 2"/></svg>
                 <span>Settings</span>
             </button>
@@ -556,43 +423,37 @@
             </div>
 
             <div id="fullscreen-preset-switcher" class="fullscreen-preset-switcher"></div>
-
-            <button class="fullscreen-btn" id="fullscreenBtn" title="Participant view (Esc to leave)">
-                <svg class="icon-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-                <svg class="icon-collapse" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
-                <span class="fullscreen-label">Participant view</span>
-            </button>
-
             <div class="stage-controls">
-                <button id="startButton" class="start-btn">
-                    <span class="btn-icon">
-                        <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10-6.5a.8.8 0 0 0 0-1.4l-10-6.5A.8.8 0 0 0 8 5.5z"/></svg>
-                        <svg class="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                <button id="stageStartBtn" class="start-btn stage-start" type="button" aria-label="Start or stop listening">
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg class="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>
+                        <svg class="icon-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
                     </span>
-                    <span class="btn-text">Start Listening</span>
                 </button>
+                <button id="exitFullBtn" class="exit-full-btn" type="button">Esc · leave full screen</button>
             </div>
 
             <div class="status-strip mono" id="statusStrip" aria-live="off"></div>
         </div>
     </main>
+    </div><!-- /workspace -->
 </div>
 
-    <script src="static/js/config.js?v=20261110b"></script>
-    <script src="static/js/audio/stft.js?v=20261110b"></script>
-    <script src="static/js/gl/glsl.js?v=20261110b"></script>
-    <script src="static/js/gl/mat4.js?v=20261110b"></script>
-    <script src="static/js/core.js?v=20261110b"></script>
-    <script src="static/js/analysis/representations.js?v=20261110b"></script>
-    <script src="static/js/render/spectrogram2d.js?v=20261110b"></script>
-    <script src="static/js/render/spectrogram3d.js?v=20261110b"></script>
-    <script src="static/js/audio/pitch.js?v=20261110b"></script>
-    <script src="static/js/render/pitchContour.js?v=20261110b"></script>
-    <script src="static/js/ui/notify.js?v=20261110b"></script>
-    <script src="static/js/ui/controls.js?v=20261110b"></script>
-    <script src="static/js/ui/layout.js?v=20261110b"></script>
-    <script src="static/js/ui/presets.js?v=20261110b"></script>
-    <script src="static/js/main.js?v=20261110b"></script>
+    <script src="static/js/config.js?v=20261125b"></script>
+    <script src="static/js/audio/stft.js?v=20261125b"></script>
+    <script src="static/js/gl/glsl.js?v=20261125b"></script>
+    <script src="static/js/gl/mat4.js?v=20261125b"></script>
+    <script src="static/js/core.js?v=20261125b"></script>
+    <script src="static/js/analysis/representations.js?v=20261125b"></script>
+    <script src="static/js/render/spectrogram2d.js?v=20261125b"></script>
+    <script src="static/js/render/spectrogram3d.js?v=20261125b"></script>
+    <script src="static/js/audio/pitch.js?v=20261125b"></script>
+    <script src="static/js/render/pitchContour.js?v=20261125b"></script>
+    <script src="static/js/ui/notify.js?v=20261125b"></script>
+    <script src="static/js/ui/controls.js?v=20261125b"></script>
+    <script src="static/js/ui/layout.js?v=20261125b"></script>
+    <script src="static/js/ui/presets.js?v=20261125b"></script>
+    <script src="static/js/main.js?v=20261125b"></script>
     <script src="static/js/diffusion/bridge.js?v=20261020a"></script>
 </body>
 </html>

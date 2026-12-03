@@ -32,7 +32,9 @@ class SeeingSound {
             windowType: 'blackman',      // 'blackman' | 'hann' | 'gauss'
             minDb: -100,   // analyser level range: below → 0, above → 255 (clipped)
             maxDb: -30,
-            minFreq: 0,
+            // The vertical frequency axis, shared by every layer that puts
+            // frequency on it (the spectrogram, and Feature Marks' f₀)
+            minFreq: 50,
             maxFreq: 4000,
             noiseThreshold: 0,
             scrollSpeed: 'medium',
@@ -45,9 +47,10 @@ class SeeingSound {
             //            over the upper half; frequency / pitch is the elevation angle
             //            (low on the horizon at both sides, high at the zenith)
             timeLayout: 'mirror',
+            radialShape: 'half',   // radial layout: 'half' (sunrise, horizon near the bottom) | 'full' (circle)
             sampleRate: 44100, // Will be updated with actual sample rate
             analysis: 'stft', // stage A: REPRESENTATIONS id (analysis/representations.js)
-            scale: 'linear', // stage B: FREQ_SCALES id — 'linear' | 'log' | 'mel' | 'bark' | 'erb'
+            scale: 'log',    // shared vertical axis: FREQ_SCALES id — 'linear' | 'log' | 'mel' | 'bark' | 'erb'
             levelMode: 'db',  // stage C: 'db' (power and linear compression are planned)
             colormap: 'viridis', // 'experimental' or 'viridis'
             backgroundStyle: 'dark', // 'dark' | 'transparent'
@@ -67,14 +70,15 @@ class SeeingSound {
             pitchK: 1.0,
             pitchRef: 'moving',     // 'moving' (moving average) | 'utterance' (utterance mean)
             pitchRefMs: 300,        // moving-average time constant
-            pitchScale: 'log',      // pitch axis: 'log' | 'linear'
-            pitchMin: 70,           // pitch axis, Hz
+            pitchScale: 'log',      // (unused since the vertical axis is shared; kept for old presets)
+            pitchMin: 70,           // f₀ search range (YIN), Hz — Analyse
             pitchMax: 1000,
             pitchShowRaw: true,     // raw f0 as a dotted line
             pitchUnderlay: true,    // dimmed spectrogram of the same range underneath
             pitchColor: '#FF6A3D',
             pitchVoicingDb: -55,    // pitch tracking: level gate (dBFS)
             pitchThreshold: 0.15,   // pitch tracking: YIN threshold
+            pitchLoudRangeDb: 40,   // Feature Marks size/heat: 0 at the voicing level … 1 this many dB above
             viewMode: '2d',      // derived from mapping + spec3dStyle (used by the renderers)
             heightScale3d: 0.6   // vertical exaggeration for the 3D surface
         };
@@ -120,8 +124,6 @@ class SeeingSound {
         this.updateUI();
 
         // Restore participant ID and render saved custom presets from localStorage
-        const savedPid = localStorage.getItem('seeing_sound_participant_id');
-        if (savedPid) document.getElementById('participant-id-input').value = savedPid;
         this._renderCustomPresets();
 
         // Rail + panel layout, stage resizing, status strip
@@ -335,19 +337,23 @@ class SeeingSound {
         const sweep = layout === 'edge' && this.settings.mapping === 'pitch' && this.settings.pitchTimeMode === 'sweep';
         // Direction only means something when history runs one way (edge, head)
         const flip = !sweep && (layout === 'edge' || layout === 'head') && this.settings.scrollDirection === 'right';
-        let dataLo, dataHi;
+        let dataLo, dataHi, clipHi;
         if (layout === 'edge') {
             dataLo = flip ? gutter / canvasWidth : 0;            // in shader (flipped) coords
-            dataHi = flip ? 1 : 1 - gutter / canvasWidth;
+            clipHi = flip ? 1 : 1 - gutter / canvasWidth;
+            // "now" sits EDGE_NOW_INSET of the width in from the edge (a sweep
+            // still writes across the whole width)
+            dataHi = sweep ? clipHi : Math.min(clipHi, 1 - EDGE_NOW_INSET);
         } else {
             // centred layouts keep the data symmetric about the centre line
             dataLo = gutter / canvasWidth;
             dataHi = 1 - gutter / canvasWidth;
+            clipHi = dataHi;
         }
         // On-screen length (px) of the time axis, from "now" to the oldest data shown
         let timePx;
         if (layout === 'edge') timePx = (dataHi - dataLo) * canvasWidth;
-        else if (layout === 'radial') timePx = (RADIAL_OUTER - RADIAL_OUTER * RADIAL_INNER) * canvasHeight;
+        else if (layout === 'radial') timePx = radialOuter(canvasWidth / canvasHeight, this.settings.radialShape) * (1 - RADIAL_INNER) * canvasHeight;
         else timePx = (0.5 - dataLo) * canvasWidth;
         const dataPx = (dataHi - dataLo) * canvasWidth;
         // Stage B: the spectral axis (scale + span actually drawn)
@@ -366,6 +372,7 @@ class SeeingSound {
             visibleSeconds: (timePx / scrollSpeed) / COLUMN_RATE,        // age at the oldest end
             layout: layoutId,
             aspect: canvasWidth / Math.max(1, canvasHeight),
+            radial: radialGeom(canvasWidth / Math.max(1, canvasHeight), this.settings.radialShape),
             // 3D: unchanged history length in the edge layout; the centred
             // layouts show half of it per side, at the same density
             cols3d: Math.max(16, Math.min(GRID_COLS_MAX, Math.round(canvasWidth / (SCROLL_3D_FACTOR * scrollSpeed) / (layout === 'edge' ? 1 : 2)))),
@@ -386,21 +393,19 @@ class SeeingSound {
             // glow has room ahead of it; the time axis (and the spectrogram
             // underneath) end at the head. The overlay still clips to the full area.
             const st = this.settings.pitchStyle;
-            const inset = layout === 'edge' && !sweep && (st === 'ribbon' || st === 'plume')
+            // (only needed when "now" is right at the edge; with EDGE_NOW_INSET there is room ahead)
+            const inset = layout === 'edge' && !sweep && (st === 'ribbon' || st === 'plume') && clipHi - dataHi < 0.05
                 ? Math.min(Math.max(canvasWidth * 0.08, 72), 140, dataPx * 0.3) / canvasWidth : 0;
             shared.newestMod = ((this._writeCount - 1) % shared.sweepCols + shared.sweepCols) % shared.sweepCols;
-            const pitchSh = { ...shared, clipLo: dataLo, clipHi: dataHi,
+            const pitchSh = { ...shared, clipLo: dataLo, clipHi: clipHi,
                 dataHi: dataHi - inset };          // newest is at dataHi in shader coords either way
             if (layout === 'edge') {
                 pitchSh.visibleWidthRatio = ((pitchSh.dataHi - pitchSh.dataLo) * canvasWidth / scrollSpeed) / this.texWidth;
                 pitchSh.visibleSeconds = ((pitchSh.dataHi - pitchSh.dataLo) * canvasWidth / scrollSpeed) / COLUMN_RATE;
             }
             if (this.settings.pitchUnderlay && st !== 'flight') {
-                // the 2D spectrogram, restricted to the pitch axis, no onset flash
-                this.renderWebGL2D({ ...pitchSh,
-                    minRatio: (this.settings.pitchMin / nyquist) * heightScale,
-                    maxRatio: (this.settings.pitchMax / nyquist) * heightScale,
-                    scaleMode: this.settings.pitchScale === 'linear' ? 0 : 1, boost: 0 });
+                // the 2D spectrogram on the shared vertical axis, no onset flash
+                this.renderWebGL2D({ ...pitchSh, boost: 0 });
             } else {
                 const bg = this.settings.backgroundStyle;
                 if (bg === 'white') gl.clearColor(1, 1, 1, 1);

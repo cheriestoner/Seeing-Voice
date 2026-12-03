@@ -58,6 +58,7 @@ class Spectrogram3DMethods {
             uniform int u_lighting;
             uniform int u_layout;          // TIME_LAYOUTS id (0 edge, 1 mirror, 2 centre head, 3 sunrise)
             uniform float u_side;          // +1 / −1: which half a centred layout is drawing
+            uniform int u_radial_full;     // radial: 1 full circle, 0 upper half (sunrise)
             varying float v_amp;
             varying float v_freq;
             varying float v_time;          // 1 = newest edge, 0 = oldest
@@ -110,8 +111,15 @@ class Spectrogram3DMethods {
                 if (u_layout == 3) {
                     float r0 = ${RADIAL_INNER.toFixed(4)};
                     float r = r0 + age01 * (1.0 - r0);
-                    float th = a_grid.y * 1.57079633;
-                    pos = vec3(u_side * r * cos(th), h, -r * sin(th));
+                    if (u_radial_full == 1) {
+                        // full: half circle per side, low toward the viewer (+z)
+                        float th = a_grid.y * 3.14159265;
+                        pos = vec3(u_side * r * sin(th), h, r * cos(th));
+                    } else {
+                        // half (sunrise): low on the horizon (±x), high far away (−z)
+                        float th = a_grid.y * 1.57079633;
+                        pos = vec3(u_side * r * cos(th), h, -r * sin(th));
+                    }
                     dxPerCol = 1.0;
                 } else if (u_layout == 0) {
                     pos = vec3(t * 2.0 - 1.0, h, 1.0 - a_grid.y * 2.0);
@@ -278,6 +286,7 @@ class Spectrogram3DMethods {
         // lighting assumes a flat (time × frequency) grid, so it is off in the sunrise layout
         gl.uniform1i(gl.getUniformLocation(p, 'u_lighting'), (this.settings.viewMode === 'surface' && this.settings.spec3dLighting && s.layout !== 3) ? 1 : 0);
         gl.uniform1i(gl.getUniformLocation(p, 'u_layout'), s.layout || 0);
+        gl.uniform1i(gl.getUniformLocation(p, 'u_radial_full'), this.settings.radialShape === 'full' ? 1 : 0);
         gl.uniform1i(gl.getUniformLocation(p, 'u_fade_mode'), this.settings.spec3dFade === 'distance' ? 1 : 0);
         const ground = bg === 'white' ? [1, 1, 1] : [0.027, 0.027, 0.067];
         gl.uniform3f(gl.getUniformLocation(p, 'u_ground'), ground[0], ground[1], ground[2]);
@@ -301,7 +310,11 @@ class Spectrogram3DMethods {
     /** Move the orbit camera to a named preset (CAMERA_PRESETS_3D). */
     applyCameraPreset(name) {
         let c = CAMERA_PRESETS_3D[name] || CAMERA_PRESETS_3D.front;
-        if ((name === 'front' || !CAMERA_PRESETS_3D[name]) && this.settings.timeLayout && this.settings.timeLayout !== 'edge') c = CAMERA_FRONT_CENTRED_3D;
+        if ((name === 'front' || !CAMERA_PRESETS_3D[name]) && this.settings.timeLayout && this.settings.timeLayout !== 'edge') {
+            c = CAMERA_FRONT_CENTRED_3D;
+            // sunrise: look at the middle of the half-disc so the horizon sits near the bottom
+            if (this.settings.timeLayout === 'radial' && this.settings.radialShape !== 'full') c = { ...c, target: [0, 0, -0.5] };
+        }
         this._cam = { az: c.az, el: c.el, dist: c.dist, target: c.target.slice() };
         this.settings.spec3dCamera = name;
     }

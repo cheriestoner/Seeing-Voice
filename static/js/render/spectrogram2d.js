@@ -43,7 +43,10 @@ class Spectrogram2DMethods {
             uniform int u_colormap; // 0 = experimental, 1 = viridis, 2 = greyscale, 3 = reversed greyscale
             uniform int u_flip;    // 0 = scroll left (←), 1 = scroll right (→)
             uniform int u_layout;  // TIME_LAYOUTS id: 0 edge, 1 mirror, 2 centre head, 3 sunrise
-            uniform float u_aspect; // canvas width / height (sunrise layout)
+            uniform float u_aspect; // canvas width / height (radial layout)
+            uniform int u_radial_full;   // radial: 1 full circle, 0 upper half (sunrise)
+            uniform float u_radial_cy;   // radial: centre height above the bottom (canvas heights)
+            uniform float u_radial_R;    // radial: outer radius (canvas heights)
             uniform int u_bg_mode; // 0 = dark, 1 = transparent, 2 = white
             uniform int u_soft_edge;      // 0 = hard, 1 = soft (only used when transparent)
             uniform float u_visible_seconds; // age of the data at the left edge
@@ -74,16 +77,19 @@ class Spectrogram2DMethods {
                 float fy = v_uv.y;
                 bool outside;
                 if (u_layout == 3) {
-                    // Sunrise: now at the centre, history expands outward over the
-                    // upper half only; frequency is the elevation angle above the
-                    // horizon (low at both sides, high at the zenith, mirrored)
-                    vec2 pr = vec2((v_uv.x - 0.5) * u_aspect, v_uv.y - 0.5);
+                    // Radial: now at the centre, history expands outward (mirrored
+                    // left / right). Half (sunrise): upper half only, frequency is the
+                    // elevation above the horizon (low at the sides, high at the zenith).
+                    // Full: frequency is the angle from the bottom (low) to the top (high).
+                    vec2 pr = vec2((v_uv.x - 0.5) * u_aspect, v_uv.y - u_radial_cy);
                     float r = length(pr);
-                    float R = ${RADIAL_OUTER.toFixed(4)};
+                    float R = u_radial_R;
                     float r0 = R * ${RADIAL_INNER.toFixed(4)};
-                    outside = r > R || r < max(r0, 1e-4) || pr.y < 0.0;
+                    outside = r > R || r < max(r0, 1e-4) || (u_radial_full == 0 && pr.y < 0.0);
                     t = 1.0 - (r - r0) / (R - r0);
-                    fy = atan(max(pr.y, 0.0), abs(pr.x)) / 1.57079633;
+                    fy = u_radial_full == 1
+                        ? atan(abs(pr.x), -pr.y) / 3.14159265
+                        : atan(max(pr.y, 0.0), abs(pr.x)) / 1.57079633;
                 } else if (u_layout == 1) {
                     // Mirror: now on the centre line, the same history on both sides
                     outside = uvx > u_data_hi || uvx < u_data_lo;
@@ -229,6 +235,10 @@ class Spectrogram2DMethods {
         gl.uniform1i(gl.getUniformLocation(p, 'u_flip'), (s.flip ?? this.settings.scrollDirection === 'right') ? 1 : 0);
         gl.uniform1i(gl.getUniformLocation(p, 'u_layout'), s.layout || 0);
         gl.uniform1f(gl.getUniformLocation(p, 'u_aspect'), s.aspect || 1);
+        const rg = s.radial || radialGeom(s.aspect || 1, 'half');
+        gl.uniform1i(gl.getUniformLocation(p, 'u_radial_full'), rg.full ? 1 : 0);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_radial_cy'), rg.cy);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_radial_R'), rg.R);
         gl.uniform1i(gl.getUniformLocation(p, 'u_sweep'), s.sweep ? 1 : 0);
         gl.uniform1f(gl.getUniformLocation(p, 'u_sweep_cols'), s.sweepCols || 1);
         gl.uniform1f(gl.getUniformLocation(p, 'u_newest_mod'), s.newestMod || 0);

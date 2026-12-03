@@ -136,14 +136,8 @@ class ControlsMethods {
         // Colormap radio buttons
         document.querySelectorAll('input[name="colormap-radio"]').forEach(radio => {
             radio.addEventListener('change', (e) => {
+                // the ground is set separately (Layout › Ground): no automatic switch
                 this.settings.colormap = e.target.value;
-                if (e.target.value === 'reversed_greyscale') {
-                    this.settings.backgroundStyle = 'white';
-                    document.getElementById('bg-white').checked = true;
-                } else {
-                    this.settings.backgroundStyle = 'dark';
-                    document.getElementById('bg-dark').checked = true;
-                }
                 this.updateSegmentedControlIndicators();
             });
         });
@@ -185,17 +179,22 @@ class ControlsMethods {
         this.syncDbUI = () => {
             const s = this.settings, gap = s.maxDb - s.minDb;
             minDbEl.value = s.minDb; maxDbEl.value = s.maxDb;
-            document.getElementById('minDbValue').textContent = fmtDb(s.minDb);
-            document.getElementById('maxDbValue').textContent = fmtDb(s.maxDb);
-            sensEl.value = -s.maxDb;
-            contrastEl.value = DB_GAP_MAX + DB_GAP_MIN - gap;     // right = narrower window = harder
-            document.getElementById('sensitivityValue').textContent = `ceiling ${fmtDb(s.maxDb)}`;
-            document.getElementById('contrastValue').textContent = `${gap} dB shown`;
+            const minV = document.getElementById('minDbValue'), maxV = document.getElementById('maxDbValue');
+            if (minV) minV.textContent = fmtDb(s.minDb);
+            if (maxV) maxV.textContent = fmtDb(s.maxDb);
+            // (the old Sensitivity / Contrast sliders are gone; kept working if present)
+            if (sensEl) sensEl.value = -s.maxDb;
+            if (contrastEl) contrastEl.value = DB_GAP_MAX + DB_GAP_MIN - gap;     // right = narrower window = harder
+            const sv = document.getElementById('sensitivityValue'), cv = document.getElementById('contrastValue');
+            if (sv) sv.textContent = `ceiling ${fmtDb(s.maxDb)}`;
+            if (cv) cv.textContent = `${gap} dB shown`;
+            const dyn = document.getElementById('dynRangeValue');
+            if (dyn) dyn.textContent = `${gap} dB`;
             this.applyDbRange();
         };
-        sensEl.addEventListener('input', () =>
+        if (sensEl) sensEl.addEventListener('input', () =>
             setLevelWindow(-parseInt(sensEl.value), this.settings.maxDb - this.settings.minDb));
-        contrastEl.addEventListener('input', () =>
+        if (contrastEl) contrastEl.addEventListener('input', () =>
             setLevelWindow(this.settings.maxDb, DB_GAP_MAX + DB_GAP_MIN - parseInt(contrastEl.value)));
         // Exact sliders: keep at least DB_GAP_MIN between floor and ceiling
         minDbEl.addEventListener('input', () => {
@@ -238,13 +237,16 @@ class ControlsMethods {
         document.querySelectorAll('input[name="timelayout-radio"]').forEach(radio => {
             radio.addEventListener('change', (e) => this.setTimeLayout(e.target.value));
         });
+        // Radial shape: half disc (sunrise) or full circle
+        document.querySelectorAll('input[name="radialshape-radio"]').forEach(radio => {
+            radio.addEventListener('change', (e) => this.setRadialShape(e.target.value));
+        });
 
         // Background style control
         document.querySelectorAll('input[name="background-radio"]').forEach(radio => {
             radio.addEventListener('change', (e) => {
                 this.settings.backgroundStyle = e.target.value;
-                const isTransparent = e.target.value === 'transparent';
-                document.getElementById('softEdgeOption').style.display = isTransparent ? 'flex' : 'none';
+                this.syncRelevance();
                 this.updateSegmentedControlIndicators();
             });
         });
@@ -269,7 +271,7 @@ class ControlsMethods {
         const keepRange = () => {   // keep at least an octave between the pitch limits
             const s = this.settings;
             if (s.pitchMax < s.pitchMin * 2) {
-                s.pitchMax = Math.min(1500, s.pitchMin * 2);
+                s.pitchMax = Math.min(2000, s.pitchMin * 2);
                 document.getElementById('pitchMax').value = s.pitchMax;
                 document.getElementById('pitchMaxValue').textContent = `${Math.round(s.pitchMax)} Hz`;
             }
@@ -279,6 +281,7 @@ class ControlsMethods {
         bindRange('pitchVoicingDb', 'pitchVoicingDb', v => `−${Math.abs(v)} dBFS`);
         bindRange('pitchThreshold', 'pitchThreshold', v => v.toFixed(2));
         bindRange('pitchRefMs', 'pitchRefMs', v => `${v} ms`);
+        bindRange('pitchLoudRangeDb', 'pitchLoudRangeDb', v => `voicing … +${Math.round(v)} dB`);
         bindRange('pitchMin', 'pitchMin', v => `${v} Hz`, keepRange);
         bindRange('pitchMax', 'pitchMax', v => `${v} Hz`, () => {
             const s = this.settings;
@@ -299,7 +302,7 @@ class ControlsMethods {
         document.querySelectorAll('input[name="pitchref-radio"]').forEach(radio => {
             radio.addEventListener('change', (e) => {
                 this.settings.pitchRef = e.target.value;
-                document.getElementById('pitchRefMsRow').hidden = e.target.value !== 'moving';
+                this.syncRelevance();
                 if (this._pitch) this._pitch.refState = NaN;   // restart the reference
                 this.updateSegmentedControlIndicators();
             });
@@ -326,7 +329,6 @@ class ControlsMethods {
             });
         });
         document.getElementById('pitchShowRaw').addEventListener('change', (e) => { this.settings.pitchShowRaw = e.target.checked; });
-        document.getElementById('pitchUnderlay').addEventListener('change', (e) => { this.settings.pitchUnderlay = e.target.checked; });
         document.getElementById('pitchColor').addEventListener('input', (e) => { this.settings.pitchColor = e.target.value; });
 
         document.querySelectorAll('input[name="camera3d-radio"]').forEach(radio => {
@@ -346,7 +348,7 @@ class ControlsMethods {
         document.querySelectorAll('input[name="style3d-radio"]').forEach(radio => {
             radio.addEventListener('change', (e) => {
                 this.settings.spec3dStyle = e.target.value;
-                this.setMapping(this.settings.mapping);
+                this.setMapping(this.settings.mapping);   // viewMode follows the style
             });
         });
 
@@ -388,26 +390,7 @@ class ControlsMethods {
             this._cam.dist = Math.max(1.5, Math.min(8, this._cam.dist * (1 + e.deltaY * 0.001)));
         }, { passive: false });
 
-        // Custom preset save
-        const presetNameInput = document.getElementById('preset-name-input');
-        const savePresetBtn = document.getElementById('save-preset-btn');
-        const doSave = () => {
-            const name = presetNameInput.value.trim();
-            if (name) {
-                this._saveCustomPreset(name);
-                presetNameInput.value = '';
-            }
-        };
-        savePresetBtn.addEventListener('click', doSave);
-        presetNameInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') doSave();
-        });
-
-        // Participant ID persistence
-        const participantIdInput = document.getElementById('participant-id-input');
-        participantIdInput.addEventListener('input', () => {
-            localStorage.setItem('seeing_sound_participant_id', participantIdInput.value.trim());
-        });
+        // Preset save / load / delete / reset live in the top bar (layout.js)
 
         // Export presets
         document.getElementById('export-presets-btn').addEventListener('click', () => this._exportPresets());
@@ -466,7 +449,11 @@ class ControlsMethods {
             indicator.style.transform = `translateX(calc(${index} * 100%))`;
         };
 
-        update('dim-radio', this.settings.mapping === 'pitch' ? (this._lastSpecMapping || 'spec2d') : this.settings.mapping);
+        if (this.layerState) {
+            const { marks, spec } = this.layerState();
+            update('marks-radio', marks);
+            update('spec-radio', spec);
+        }
         update('levelmode-radio', this.settings.levelMode);
         update('window-radio', this.settings.windowType);
         update('panelmode-radio', this._panelMode || 'essentials');
@@ -483,6 +470,7 @@ class ControlsMethods {
         update('pitchscale-radio', this.settings.pitchScale);
         update('pitchstyle-radio', this.settings.pitchStyle);
         update('timemode-radio', this.settings.pitchTimeMode);
+        update('radialshape-radio', this.settings.radialShape);
 
         if (this.updateStatusSummary) this.updateStatusSummary();
     }
@@ -505,7 +493,8 @@ class ControlsMethods {
      * Update the range slider track
      */
     updateRangeSliderTrack() {
-        const sliderRange = document.querySelector('.slider-range');
+        const sliderRange = document.querySelector('#freqRange .slider-range');
+        if (!sliderRange) return;
         const ceiling = getCeiling();
         const minPercent = freqToSlider(this.settings.minFreq, ceiling, this.settings.scale) / SLIDER_STEPS * 100;
         const maxPercent = freqToSlider(this.settings.maxFreq, ceiling, this.settings.scale) / SLIDER_STEPS * 100;
@@ -520,13 +509,8 @@ class ControlsMethods {
         const scaleLabels = document.querySelectorAll('.frequency-scale .scale-label');
         // The pitch mapping has its own axis; the spectral axis comes from
         // stage B (scale + displayed span, see spectralAxis()).
-        let lo, hi, scale;
-        if (this.settings.mapping === 'pitch') {
-            const a = this.pitchAxis();
-            lo = a.min; hi = a.max; scale = a.scale;
-        } else {
-            ({ lo, hi, scale } = this.spectralAxis());
-        }
+        // one vertical axis for every layer (Feature Marks' f₀ included)
+        const { lo, hi, scale } = this.spectralAxis();
 
         // Labels are evenly spaced on screen (flex, top → bottom), i.e. at
         // equal steps of the warped axis, so they are exact on every scale.

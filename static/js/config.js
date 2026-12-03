@@ -41,15 +41,35 @@ const SCROLL_3D_FACTOR = 1.5;
 // `id` is passed to the shaders as u_layout. The centred layouts keep the
 // eye on the middle of the canvas instead of an edge.
 const TIME_LAYOUTS = {
-    edge:   { id: 0, label: 'Edge',   hint: 'Classic: the newest data enters at one side edge and scrolls across the screen.' },
+    edge:   { id: 0, label: 'Edge', hint: 'Now is a vertical line one third in from the edge; the history scrolls away across the other two thirds (Direction sets which way).' },
     mirror: { id: 1, label: 'Mirror', hint: 'Now is the vertical centre line; the same history flows out to both sides, symmetrically.' },
-    head:   { id: 2, label: 'Centre', hint: 'Now is the vertical centre line; history flows to one side only (set by Direction), like a playhead.' },
-    radial: { id: 3, label: 'Sunrise', hint: 'Now is a point at the centre and history rises outward like the rays of a rising sun (upper half only). Frequency (or pitch) becomes the elevation angle: low on the horizon at both sides, high at the zenith, so a rising pitch moves up.' },
+    // Not offered in the UI any more (Edge now starts one third in); kept so
+    // the renderers and old presets still understand it.
+    head:   { id: 2, label: 'Centre', hint: 'Now is the vertical centre line; history flows to one side only.' },
+    radial: { id: 3, label: 'Radial', hint: 'Now is a point at the centre and history spreads outward. Each layer’s values become an angle, mirrored left and right; Shape picks the half disc or the full circle.' },
 };
-// Sunrise (radial) layout geometry, as fractions of the canvas height / outer radius.
-// The centre sits at the canvas centre; only the upper half-disc is drawn.
-const RADIAL_OUTER = 0.48;   // outer radius (oldest data) = 0.48 × canvas height
+// Edge layout: "now" sits this fraction of the width in from the edge the
+// history scrolls away from (the rest of the width holds the history).
+const EDGE_NOW_INSET = 1 / 3;
+// Sunrise (radial) layout geometry. Only the upper half-disc is drawn.
+const RADIAL_HORIZON = 0.15;  // horizon height above the canvas bottom (fraction of canvas height)
+const RADIAL_OUTER = 0.96;   // largest outer radius (oldest data), fraction of canvas height
 const RADIAL_INNER = 0.0;    // "now" = a point at the centre (fraction of the outer radius)
+// Radial shapes (settings.radialShape)
+const RADIAL_SHAPES = {
+    half: { label: 'Half', hint: 'Sunrise: the upper half disc on a horizon near the bottom. Values are the elevation: low on the horizon at both sides, high at the zenith, so a rising pitch moves up.' },
+    full: { label: 'Full', hint: 'Full circle around the canvas centre. Values go round from the bottom (low) to the top (high), mirrored left and right; near the bottom a rising pitch moves sideways.' },
+};
+const RADIAL_FULL_OUTER = 0.48;  // full circle: outer radius, fraction of canvas height
+// Radial geometry for a canvas of the given aspect (W / H), in canvas-height
+// units: cy = centre height above the bottom, R = outer radius (fits inside
+// the canvas edges), full = whole circle vs upper half.
+function radialGeom(aspect, shape) {
+    const a = aspect || 1;
+    if (shape === 'full') return { full: true, cy: 0.5, R: Math.min(RADIAL_FULL_OUTER, 0.49 * a) };
+    return { full: false, cy: RADIAL_HORIZON, R: Math.min(RADIAL_OUTER, 0.98 - RADIAL_HORIZON, 0.49 * a) };
+}
+function radialOuter(aspect, shape) { return radialGeom(aspect, shape).R; }
 
 // ── Frequency axis scales (pipeline stage B) ─────────────────────────────
 // Each scale is a monotonic warp f (Hz) → u and its inverse. The display axis
@@ -98,6 +118,7 @@ function freqAtAxisFraction(t, lo, hi, scale) {
 }
 
 const PRESETS = {
+  pitch:   { scale: 'log',    ceiling: 2000,  minFreq: 60, maxFreq: 1000  },
   default: { scale: 'linear', ceiling: 4000,  minFreq: 0,  maxFreq: 4000  },
   music:   { scale: 'log',    ceiling: 22050, minFreq: 20, maxFreq: 20000 },
 };
