@@ -32,6 +32,10 @@ const SIMPLE_DEFAULTS = {
     pitchTimeMode: 'scroll',
     backgroundStyle: 'dark',
 };
+// Always true on this page, also for settings handed over from the
+// workbench: Edge scrolls (never sweeps, so "now" stays one third in from
+// the right edge) and history moves from right to left.
+const SIMPLE_FIXED = { pitchTimeMode: 'scroll', scrollDirection: 'left' };
 const SIMPLE_CALIBRATE_S = 3;
 
 class SimpleMethods {
@@ -45,6 +49,7 @@ class SimpleMethods {
         this.applySettings(SIMPLE_DEFAULTS);
         const handed = readSettingsHandoff();
         if (handed) this.applySettings(handed);
+        Object.assign(this.settings, SIMPLE_FIXED);
 
         // ── Start / stop (top bar + the round copy in full screen) ──────
         const toggle = () => (this.isRunning ? this.stop() : this.start());
