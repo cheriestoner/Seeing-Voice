@@ -73,7 +73,7 @@ class SeeingSound {
             spec3dLighting: false,  // shading on the surface style
             // Pitch contour × k (see render/pitchContour.js)
             pitchStyle: 'ribbon',   // 'line' | 'ribbon' | 'plume' | 'flight' (comet styles)
-            pitchTimeMode: 'sweep',  // 'scroll' | 'sweep' (heart-monitor: fixed screen, wrapping write position)
+            pitchTimeMode: 'scroll', // 'scroll' | 'sweep' (heart-monitor: fixed screen, wrapping write position)
             pitchSweepS: 4,          // sweep: seconds across the screen
             pitchK: 1.0,
             pitchRef: 'moving',     // 'moving' (moving average) | 'utterance' (utterance mean)
